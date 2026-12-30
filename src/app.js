@@ -46,6 +46,9 @@ const GRADIENT_BGS = [
   ['#89f7fe', '#66a6ff'], ['#fddb92', '#d1fdff'], ['#cd9cf2', '#f6f3ff'],
   ['#0ba360', '#3cba92'], ['#fc4a1a', '#f7b733'], ['#232526', '#414345'],
   ['#ff9a9e', '#fecfef'], ['#1e3c72', '#2a5298'], ['#ee9ca7', '#ffdde1'],
+  // v0.17.4: dark premium set (issue #5), incl. black-white metallic.
+  ['#0a0a0c', '#c0c4cc'], ['#101014', '#3a3f4a'], ['#0d1020', '#2b3a67'],
+  ['#160d24', '#4c2a85'], ['#0c1a17', '#1f4d3f'], ['#1a0f14', '#5c2438'],
 ];
 const BG_KINDS = ['wallpaper', 'animated', 'solid', 'gradient', 'none', 'custom'];
 let customBgImage = null; // HTMLImageElement for uploaded custom background
