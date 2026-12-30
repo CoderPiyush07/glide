@@ -36,7 +36,7 @@ Glide is not a 1:1 clone of anything. It covers the core recording-and-polish fl
 - Projects autosave as `.glide` files that open on double-click, with full undo/redo.
 
 <p align="center">
-  <img src="docs/assets/captions.jpg?v=full1" alt="On-device Hinglish captions in Glide — caption pill, Hindi/Hinglish language, model and style controls" width="100%">
+  <img src="docs/assets/captions.jpg?v=preview1" alt="On-device Hinglish captions in Glide — caption pill, Hindi/Hinglish language, model and style controls" width="100%">
   <br>
   <sub><strong>Captions</strong> — Whisper on your PC, Hinglish included, styled your way</sub>
 </p>
