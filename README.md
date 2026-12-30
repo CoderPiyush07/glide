@@ -6,6 +6,11 @@
   <strong>A free, open-source Screen Studio alternative for Windows creators.</strong>
 </p>
 
+<p align="center">
+  <a href="https://coderpiyush07.github.io/glide/"><strong>Website</strong></a> ·
+  <a href="https://github.com/CoderPiyush07/glide/releases/latest"><strong>Download for Windows</strong></a>
+</p>
+
 Screen Studio is Mac-only and subscription-priced. Glide is built for the other side: Windows creators who record tutorials, product walkthroughs and reels, and want the polished result — smooth cursor, zooms on clicks, captions — without paying monthly for it.
 
 Glide is not a 1:1 clone of anything. It covers the core recording-and-polish flow, then goes its own way: Hinglish captions, voiceover recorded in pieces, music that ducks under your voice, and reel-ready 9:16 export are first-class here, because that's what creators actually post.
