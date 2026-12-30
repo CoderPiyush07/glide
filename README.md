@@ -61,6 +61,13 @@ From **[GitHub Releases](https://github.com/CoderPiyush07/glide/releases/latest)
 
 Uninstalling deletes downloaded caption models and app data by default; projects/exports in `Videos` are kept unless you tick that box.
 
+## Good to know
+
+- **Requirements** — Windows 10 2004+ / Windows 11, 64-bit. A modest GPU helps caption speed; CPU works too.
+- **Shortcuts** — `Ctrl+Shift+S` stop recording, `Ctrl+Shift+P` pause, `Ctrl+K` split clip, `Delete` removes the selected block, `?` shows all shortcuts in-app.
+- **Captions** — first use downloads the Whisper model you pick (Tiny ~42 MB to Medium ~740 MB+), then everything runs offline. No model is 100% accurate; every line is editable.
+- **Limits** — Windows only for now, export renders in realtime, native capture is primary-display (other displays/windows use single-cursor mode).
+
 ## Privacy
 
 Offline by default — recording, editing and export never upload anything, no account, no telemetry. The only download is the optional Whisper caption model on first use, cached locally; captions then run fully on-device.
