@@ -27,6 +27,29 @@
 - **Style presets** — Reel 9:16, Tutorial 16:9, Minimal, or save your own look
 - **Export** — 16:9 / 9:16 / 1:1, 720p–source, 24/30/60 fps, MP4 or GIF; projects autosave, `.glide` files open on double-click
 
+<table>
+  <tr>
+    <td align="center" width="33%">
+      <img src="docs/assets/captions.jpg" alt="On-device Hinglish captions" width="100%"><br>
+      <sub><strong>Captions</strong> — Whisper on your PC, Hinglish included</sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="docs/assets/voiceover.jpg" alt="Multiple voiceover segments with music ducking" width="100%"><br>
+      <sub><strong>Voiceover</strong> — record in pieces, music ducks under you</sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="docs/assets/timeline.jpg" alt="Editable timeline with tracks" width="100%"><br>
+      <sub><strong>Timeline</strong> — split, duplicate, drag, add tracks</sub>
+    </td>
+  </tr>
+</table>
+
+## How it works
+
+1. **Record** — pick a screen or window, hit Record. Glide captures without the real cursor and logs your clicks; the recording overlay never appears in the video.
+2. **Edit** — zooms, cursor, captions, voiceover, music and annotations are all blocks on the timeline. Drag anything, split the clip, delete the boring parts.
+3. **Export** — pick 16:9, 9:16 or 1:1 and resolution/fps. MP4 or GIF lands in `Videos/Glide Exports`, ready to post.
+
 ## Download
 
 From **[GitHub Releases](https://github.com/CoderPiyush07/glide/releases/latest)**:
