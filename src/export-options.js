@@ -122,6 +122,22 @@
     return { kind: 'video', width: dims.width, height: dims.height, fps,
       durationMs, mbps, estBytes };
   }
+  // Export filename with local date/time, e.g.
+  // glide-16x9-2026-12-31-0359.mp4 — exports sort by name and never
+  // silently pile up as glide-16x9-2, -3, ... (issue #3).
+  function exportFileName(format, ext, date) {
+    checkFormat(format);
+    const e = String(ext || '').toLowerCase().replace(/^\./, '');
+    if (['mp4', 'webm', 'gif'].indexOf(e) === -1) {
+      throw new RangeError("ext must be 'mp4', 'webm' or 'gif', got " + JSON.stringify(ext));
+    }
+    const d = date instanceof Date && !Number.isNaN(date.getTime()) ? date : new Date();
+    const pad = (n) => String(n).padStart(2, '0');
+    const stamp = d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) +
+      '-' + pad(d.getHours()) + pad(d.getMinutes());
+    return 'glide-' + format.replace(':', 'x') + '-' + stamp + '.' + e;
+  }
+
   function formatBytes(bytes) {
     const b = Number(bytes) || 0;
     if (b < 1024) return b + ' B';
@@ -140,6 +156,7 @@
     gifDimensions,
     etaMs,
     estimateExport,
+    exportFileName,
     formatBytes,
   };
 });

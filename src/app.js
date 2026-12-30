@@ -5780,7 +5780,7 @@ async function exportVideo(opts) {
 
   if (test) return { mime, ext, bytes: buffer.byteLength, buffer, durationMs: exportDuration, durationFixed,
     width: dims.width, height: dims.height, fps, quality };
-  const exportName = `glide-${state.format.replace(':', 'x')}.${ext}`;
+  const exportName = XOpts.exportFileName(state.format, ext, new Date());
   const res = window.glideAPI.saveExport
     ? await window.glideAPI.saveExport(exportName, buffer)
     : await window.glideAPI.saveDialog(exportName, buffer);
