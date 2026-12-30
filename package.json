@@ -1,0 +1,59 @@
+{
+  "name": "glide",
+  "version": "0.16.3",
+  "description": "Glide — Screen Studio-style screen recorder for Windows",
+  "main": "src/main.js",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test \"test/*.test.js\"",
+    "package:win": "bash installer/package-win.sh",
+    "bench": "node bench/benchmark.js",
+    "test:interactions": "electron --no-sandbox test/interaction-harness.js",
+    "dist:win": "bash installer/build-installer.sh"
+  },
+  "devDependencies": {
+    "@electron/packager": "^20.3.1",
+    "electron": "^45.8.3",
+    "electron-builder": "^26.18.0"
+  },
+  "dependencies": {
+    "koffi": "^3.6.0"
+  },
+  "author": "Piyush",
+  "license": "MIT",
+  "build": {
+    "appId": "app.glide.desktop",
+    "productName": "Glide",
+    "copyright": "Copyright © 2026 Piyush",
+    "directories": {
+      "output": "release"
+    },
+    "win": {
+      "target": "nsis",
+      "icon": "logo/glide.ico",
+      "signAndEditExecutable": false
+    },
+    "fileAssociations": [
+      {
+        "ext": "glide",
+        "name": "Glide Project",
+        "description": "Glide screen recording project",
+        "icon": "logo/glide-file.ico",
+        "role": "Editor"
+      }
+    ],
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Glide",
+      "artifactName": "Glide-Setup-${version}.exe",
+      "installerIcon": "logo/glide.ico",
+      "uninstallerIcon": "logo/glide.ico",
+      "deleteAppDataOnUninstall": false,
+      "runAfterFinish": true
+    }
+  }
+}

@@ -1,0 +1,59 @@
+# Dependencies
+node_modules/
+
+# Build / packaging output
+dist/
+release/
+out/
+*.zip
+*.exe
+# ...but the prebuilt Windows capture helper is shipped from source tree
+# until native/build.sh is part of the release pipeline (see README).
+!native/glide-capture.exe
+
+# Local scratch, benchmarks output, logs
+.scratch/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Screenshots and demo media (regenerated during development;
+# final marketing screenshots belong in a release/website repo)
+screenshot*.png
+demo-*.webm
+*.webm
+*.mp4
+*.mov
+# Test fixture audio is tracked on purpose
+!test/fixtures/*.wav
+
+# Logo exploration (contains signed, expiring download URLs in its
+# generation metadata — never commit). Final assets live in logo/.
+logo-options/
+logo/logo-contact-sheet.png
+glide-logo-pack.zip
+
+# Caption model caches (downloaded at runtime from Hugging Face)
+models/
+.cache/
+*.onnx
+*.bin
+# ...except nothing under src/vendor: the vendored ONNX Runtime WASM
+# (~28 MB) and transformers.js bundle are required for a clone to run
+# captions offline, so src/vendor/ is tracked deliberately.
+# If repo size becomes a problem, move src/vendor/*.wasm to Git LFS
+# rather than ignoring it (ignoring it silently breaks captions).
+
+# Editor / OS noise
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
+
+# Local environment / secrets
+.env
+.env.*
+!.env.example

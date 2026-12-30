@@ -1,0 +1,703 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval' 'sha256-wLK8BApUMLH1KsiEWAKOPBwWWFEWPBQX4Ec1dT0oitA='; style-src 'self'; img-src 'self' data: blob: file:; media-src 'self' blob: file: data:; font-src 'self' data:; connect-src 'self' file: blob: data:; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'">
+<title>Glide</title>
+<link rel="icon" href="logo-icon.png">
+<link rel="stylesheet" href="styles.css">
+<script type="importmap">
+{"imports":{"onnxruntime-web/webgpu":"./vendor/ort.webgpu.bundle.min.mjs","onnxruntime-web":"./vendor/ort.webgpu.bundle.min.mjs"}}
+</script>
+</head>
+<body>
+<header id="appHeader">
+  <div class="logo"><img src="logo-wordmark.svg" alt="glide" height="24"></div>
+  <div class="doc" id="docTitle"><span class="icon" data-icon="video" data-icon-size="15"></span><span id="docName">Demo recording</span><span id="dirtyDot" class="dirty-dot hidden" title="Unsaved changes"></span></div>
+  <div class="project-menu-wrap">
+    <button id="projectBtn" class="btn ghost project-btn" title="Project: new, open, save (Ctrl+S)"><span class="icon" data-icon="folder" data-icon-size="15"></span>Project<span class="icon chev" data-icon="chevron" data-icon-size="12"></span></button>
+    <div id="projectMenu" class="project-menu hidden" role="menu">
+      <button type="button" data-project-action="new">New project <span class="menu-key">Ctrl+N</span></button>
+      <button type="button" data-project-action="open">Open project… <span class="menu-key">Ctrl+O</span></button>
+      <button type="button" data-project-action="save">Save <span class="menu-key">Ctrl+S</span></button>
+      <button type="button" data-project-action="saveAs">Save as…</button>
+      <div class="menu-sep"></div>
+      <div class="menu-label">Recent</div>
+      <div id="recentList"><div class="menu-empty">No recent projects</div></div>
+      <div class="menu-sep"></div>
+      <div class="menu-note" id="autosaveNote">Autosave on — draft saved every 15s</div>
+    </div>
+  </div>
+  <div class="spacer"></div>
+  <div id="recStatus" class="rec-status hidden"><span class="rec-dot"></span><span id="recTimer">0:00</span><span class="hint">Ctrl+Shift+S to stop</span></div>
+  <div class="header-icons">
+    <button class="icon-btn" id="hdrFolder" title="Open exports folder" aria-label="Open exports folder"><span class="icon" data-icon="folder"></span></button>
+    <button class="icon-btn" id="hdrUndo" title="Undo (Ctrl+Z)"><span class="icon" data-icon="undo"></span></button>
+    <button class="icon-btn" id="hdrRedo" title="Redo (Ctrl+Shift+Z)"><span class="icon" data-icon="redo"></span></button>
+    <button class="icon-btn" id="hdrHelp" title="Help"><span class="icon" data-icon="help"></span></button>
+    <button class="icon-btn" id="hdrPanel" title="Toggle panel"><span class="icon" data-icon="panel"></span></button>
+  </div>
+  <button id="recordBtn" class="btn record" title="Record your screen"><span class="icon rec-ico" data-icon="record" data-icon-size="13"></span><span id="recordLabel">Record</span></button>
+  <button id="exportBtn" class="btn export" title="Export to Videos/Glide Exports"><span class="icon" data-icon="export" data-icon-size="15"></span><span id="exportLabel">Export</span></button>
+  <div class="win-controls">
+    <button id="winMin" class="win-btn" title="Minimize" aria-label="Minimize"><span class="win-ico min"></span></button>
+    <button id="winMax" class="win-btn" title="Maximize" aria-label="Maximize"><span class="win-ico max" id="winMaxIco"></span></button>
+    <button id="winClose" class="win-btn close" title="Close" aria-label="Close"><span class="win-ico close-ico"></span></button>
+  </div>
+</header>
+
+<main>
+  <section id="leftCol">
+    <div id="previewArea">
+      <div id="previewTools">
+        <button id="cropBtn" class="tool-btn" title="Cycle format (16:9 / 9:16 / 1:1)"><span class="icon" data-icon="crop" data-icon-size="16"></span>Crop</button>
+        <span class="tool-divider"></span>
+        <button id="autoBtn" class="tool-btn active" title="Auto zoom on clicks"><span class="icon" data-icon="auto" data-icon-size="16"></span>Auto<span class="icon chev" data-icon="chevron" data-icon-size="13"></span></button>
+      </div>
+      <div id="stageWrap">
+        <canvas id="stage" width="1280" height="720"></canvas>
+        <div id="exportOverlay" class="hidden">
+          <div class="export-card">
+            <div class="export-title">Exporting…</div>
+            <div class="bar"><div id="exportBar"></div></div>
+            <div class="export-sub" id="exportSub">Rendering in real time</div>
+            <button id="exportCancel" class="btn ghost export-cancel">Cancel export</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div id="transport">
+      <div class="transport-time"><span id="timeNow">0:00</span><span class="time-sep"> / </span><span id="timeTotal">0:14</span><span id="timecode" title="Timecode (minutes:seconds:frames at 30fps)">00:00:00</span></div>
+      <div class="transport-center">
+        <button id="skipStart" class="t-btn" title="Skip to start"><span class="icon" data-icon="skipBack"></span></button>
+        <button id="back10" class="t-btn small" title="Back 10 seconds"><span class="icon" data-icon="back10"></span><span class="t-num">10</span></button>
+        <button id="playBtn" class="t-btn play" title="Play / pause"><span class="icon" data-icon="play" data-icon-size="20"></span></button>
+        <button id="fwd10" class="t-btn small" title="Forward 10 seconds"><span class="t-num">10</span><span class="icon" data-icon="fwd10"></span></button>
+        <button id="skipEnd" class="t-btn" title="Skip to end"><span class="icon" data-icon="skipFwd"></span></button>
+        <button id="loopBtn" class="t-btn loop-btn" title="Loop playback (L) — loops the trim range, or the selected block" aria-pressed="false"><span class="icon" data-icon="loop" data-icon-size="16"></span></button>
+      </div>
+      <div class="transport-right">
+        <button id="trimBtn" class="t-btn trim-text" title="Trim — drag the handles on the clip"><span class="icon" data-icon="scissors" data-icon-size="15"></span>Trim</button>
+        <label class="preview-zoom" title="Preview zoom"><span class="icon" data-icon="search" data-icon-size="15"></span><input type="range" id="previewZoom" min="50" max="150" step="5" value="100" aria-label="Preview zoom"><span id="previewZoomVal">100%</span></label>
+        <button id="fullscreenBtn" class="t-btn" title="Fullscreen preview (F)" aria-label="Fullscreen preview"><span class="icon" data-icon="expand" data-icon-size="16"></span></button>
+      </div>
+    </div>
+
+    <div id="timelineArea">
+      <div id="speedBar">
+        <span class="speed-bar-label">Clip speed</span>
+        <div class="speed-seg-control" id="clipSpeedChips" role="group" aria-label="Clip speed (whole clip)">
+          <button class="speed-chip" data-clip-speed="0.5">0.5×</button>
+          <button class="speed-chip sel" data-clip-speed="1">1×</button>
+          <button class="speed-chip" data-clip-speed="1.5">1.5×</button>
+          <button class="speed-chip" data-clip-speed="2">2×</button>
+          <button class="speed-chip" data-clip-speed="3">3×</button>
+        </div>
+        <button id="addSpeedBtn" class="add-seg-btn" title="Add a speed segment at the playhead — only that part changes speed"><span class="icon" data-icon="plus" data-icon-size="14"></span>Speed segment</button>
+        <span class="speed-bar-hint" id="speedBarHint">Segment speed overrides clip speed inside its block</span>
+        <div id="segSpeedEditor" class="hidden">
+          <span class="seg-editor-label">Segment <strong id="segSpeedVal">0.5×</strong></span>
+          <div class="speed-seg-control seg" role="group" aria-label="Segment speed">
+            <button class="seg-speed-chip" data-seg-speed="0.25">0.25×</button>
+            <button class="seg-speed-chip" data-seg-speed="0.5">0.5×</button>
+            <button class="seg-speed-chip" data-seg-speed="1">1×</button>
+            <button class="seg-speed-chip" data-seg-speed="1.5">1.5×</button>
+            <button class="seg-speed-chip" data-seg-speed="2">2×</button>
+            <button class="seg-speed-chip" data-seg-speed="3">3×</button>
+          </div>
+          <label class="seg-num">Start <input type="number" id="segSpeedStart" min="0" step="0.1">s</label>
+          <label class="seg-num">End <input type="number" id="segSpeedEnd" min="0" step="0.1">s</label>
+          <button class="seg-del-btn" id="segSpeedDelete" title="Delete this speed segment"><span class="icon" data-icon="trash" data-icon-size="13"></span>Delete</button>
+          <button class="seg-close-btn" id="segSpeedClose" title="Close segment editor" aria-label="Close segment editor"><span class="icon" data-icon="x" data-icon-size="13"></span></button>
+        </div>
+      </div>
+      <div id="timelineBar">
+        <span class="tl-title">Timeline</span>
+        <span class="tl-hint">Drag blocks · edges resize · click to edit</span>
+        <span class="spacer"></span>
+        <span id="trimReadout">In 0:00 · Out 0:14</span>
+        <span class="tl-zoom-controls" role="group" aria-label="Timeline zoom">
+          <button class="tl-btn tl-icon-btn" id="tlZoomOut" title="Zoom timeline out (Ctrl+wheel)"><span class="icon" data-icon="zoomOut" data-icon-size="14"></span></button>
+          <span id="tlZoomVal" title="Timeline zoom">100%</span>
+          <button class="tl-btn tl-icon-btn" id="tlZoomIn" title="Zoom timeline in (Ctrl+wheel)"><span class="icon" data-icon="zoomIn" data-icon-size="14"></span></button>
+          <button class="tl-btn" id="tlFit" title="Fit whole clip in the timeline"><span class="icon" data-icon="fit" data-icon-size="14"></span>Fit</button>
+        </span>
+        <label class="trim-num">In <input type="number" id="trimInNum" min="0" step="0.1" value="0">s</label>
+        <label class="trim-num">Out <input type="number" id="trimOutNum" min="0" step="0.1" value="14">s</label>
+        <button class="tl-btn" id="snapToggle" title="Snap drags to playhead, clicks and block edges"><span class="icon" data-icon="magnet" data-icon-size="14"></span>Snap</button>
+        <button class="tl-btn" id="dupBtn" title="Duplicate selected block" disabled><span class="icon" data-icon="copy" data-icon-size="14"></span>Duplicate</button>
+        <button class="tl-btn" id="splitBtn" title="Split selected segment at playhead" disabled><span class="icon" data-icon="split" data-icon-size="14"></span>Split</button>
+        <button class="tl-btn" id="delBtn" title="Delete selected block" disabled><span class="icon" data-icon="trash" data-icon-size="14"></span>Delete</button>
+        <span class="add-track-wrap"><button class="tl-btn" id="addTrackBtn" title="Add a new track lane, or manage tracks (rename, hide, mute, lock, delete)"><span class="icon" data-icon="plus" data-icon-size="14"></span>Add track</button><div id="trackMenu" class="hidden"></div></span>
+        <button class="tl-btn reset-timeline" id="resetTimelineBtn" title="Reset timeline — restore the original auto-made timeline and default settings"><span class="icon" data-icon="reset" data-icon-size="14"></span>Reset</button>
+      </div>
+      <div id="timelineScroll" class="at-fit">
+       <div id="timelineContent">
+      <div id="ruler"><div id="rulerTicks"></div></div>
+      <div id="tracks">
+        <div id="dragTip" class="hidden"></div>
+        <div id="playheadLine"><span id="playheadHandle" title="Drag to scrub the playhead"></span></div>
+        <div id="timeline" title="Main clip — click a segment to select it, Split cuts at the playhead, drag the white playhead head to scrub, drag end handles to trim">
+          <div class="clip-head"><span id="clipLabel"><span class="icon" data-icon="film" data-icon-size="13"></span><span id="clipLabelText">Clip 1 · 14s @ 1×</span></span><button id="clipMuteBtn" class="clip-mute-btn" title="Mute clip audio (voiceover + music keep playing)" aria-pressed="false">Clip audio on</button><span id="clipDur">0:14</span></div>
+          <div id="clipBlocks"></div>
+          <canvas id="waveform" class="hidden"></canvas>
+          <div id="wavePlaceholder"></div>
+          <div id="tlTrimShadeL" class="tl-shade"></div><div id="tlTrimShadeR" class="tl-shade"></div>
+          <div id="loopRegion" class="hidden" title="Loop range"></div><div id="tlFill"></div><div id="tlDots"></div><div id="tlHead"></div>
+          <div id="trimStart" class="trim-handle" title="Trim start — drag"></div>
+          <div id="trimEnd" class="trim-handle" title="Trim end — drag"></div>
+        </div>
+        <div id="zoomTrack"><div id="zoomBlocks"></div></div>
+        <div id="speedTrack"><div id="speedBlocks"></div></div>
+        <div id="cameraTrack"><span id="cameraTrackEmpty">No camera recorded</span><div id="cameraBlocks"></div></div>
+        <div id="annotationTrack" class="hidden"><div id="annotationBlocks"></div></div>
+        <div id="musicTrack" class="hidden"><div id="musicBlocks"></div></div>
+        <div id="voiceTrack" class="hidden"><div id="voiceBlocks"></div></div>
+        <div id="extraTracks"></div>
+      </div>
+       </div>
+      </div>
+      <div id="status"></div>
+    </div>
+  </section>
+
+  <nav id="rail">
+    <button class="rail-item active" data-rail="frame" title="Frame panel"><span class="icon" data-icon="frame" data-icon-size="20"></span><span class="rail-label">Frame</span></button>
+    <button class="rail-item" data-rail="cursor" title="Cursor panel"><span class="icon" data-icon="cursor" data-icon-size="20"></span><span class="rail-label">Cursor</span></button>
+    <button class="rail-item" data-rail="annotate" title="Annotate panel"><span class="icon" data-icon="annotate" data-icon-size="20"></span><span class="rail-label">Annotate</span></button>
+    <button class="rail-item" data-rail="styles" title="Style presets panel"><span class="icon" data-icon="styles" data-icon-size="20"></span><span class="rail-label">Styles</span></button>
+    <button class="rail-item" data-rail="camera" title="Camera panel"><span class="icon" data-icon="camera" data-icon-size="20"></span><span class="rail-label">Camera</span></button>
+    <button class="rail-item" data-rail="captions" title="Captions panel"><span class="icon" data-icon="captions" data-icon-size="20"></span><span class="rail-label">Captions</span></button>
+    <button class="rail-item" data-rail="audio" title="Audio panel"><span class="icon" data-icon="audio" data-icon-size="20"></span><span class="rail-label">Audio</span></button>
+    <button class="rail-item" data-rail="settings" title="Settings panel"><span class="icon" data-icon="settings" data-icon-size="20"></span><span class="rail-label">Settings</span></button>
+    <button class="rail-help" id="railHelp" title="Help and keyboard shortcuts" aria-label="Help and keyboard shortcuts"><span class="icon" data-icon="help" data-icon-size="19"></span></button>
+  </nav>
+
+  <aside id="panel">
+    <div class="panel-page" data-page="frame">
+      <div class="panel-head"><span>BACKGROUND</span><button class="reset-btn" id="bgReset">Reset</button></div>
+      <div class="bg-tabs" role="tablist" aria-label="Background type">
+        <button class="bg-tab active" data-bg-tab="wallpaper" title="Wallpapers"><span class="icon" data-icon="image" data-icon-size="17"></span></button>
+        <button class="bg-tab" data-bg-tab="animated" title="Animated backgrounds"><span class="icon" data-icon="film" data-icon-size="17"></span></button>
+        <button class="bg-tab" data-bg-tab="solid" title="Solid colors"><span class="icon" data-icon="palette" data-icon-size="17"></span></button>
+        <button class="bg-tab" data-bg-tab="gradient" title="Gradients"><span class="icon" data-icon="gradient" data-icon-size="17"></span></button>
+        <button class="bg-tab" data-bg-tab="none" title="No background (transparent)"><span class="icon" data-icon="squareDashed" data-icon-size="17"></span></button>
+        <button class="bg-tab bg-plus" data-bg-tab="custom" title="Custom color or image"><span class="icon" data-icon="plus" data-icon-size="16"></span></button>
+      </div>
+      <div class="bg-kind-label" id="bgKindLabel">Wallpapers</div>
+      <div id="bgGrid"></div>
+      <div id="bgCustomControls" class="hidden">
+        <label class="custom-color-row"><span>Custom color</span>
+          <input type="color" id="bgCustomColor" value="#5b3df0">
+          <span class="custom-color-val" id="bgCustomColorVal">#5B3DF0</span></label>
+        <button class="chip wide" id="bgUploadBtn">Upload image background</button>
+        <input type="file" id="bgUpload" accept="image/*" class="hidden">
+        <span class="note" id="bgCustomNote">Pick a color, or upload an image — it fills the frame behind your recording.</span>
+      </div>
+      <div class="panel-head frame-head"><span>FRAME</span><button class="reset-btn" id="frameReset">Reset</button></div>
+      <div class="frame-sliders">
+        <div class="f-slider"><div class="f-row"><span class="f-label"><span class="icon" data-icon="padding" data-icon-size="15"></span>Padding</span><span class="f-val" id="paddingVal">18%</span></div>
+          <input type="range" id="paddingSlider" min="0" max="40" step="1" value="18"></div>
+        <div class="f-slider"><div class="f-row"><span class="f-label"><span class="icon" data-icon="radius" data-icon-size="15"></span>Radius</span><span class="f-val" id="radiusVal">0px</span></div>
+          <input type="range" id="radiusSlider" min="0" max="40" step="1" value="0"></div>
+        <div class="f-slider"><div class="f-row"><span class="f-label"><span class="icon" data-icon="blur" data-icon-size="15"></span>Background Blur</span><span class="f-val" id="blurVal">0.0px</span></div>
+          <input type="range" id="blurSlider" min="0" max="30" step="0.5" value="0"></div>
+        <div class="f-slider"><div class="f-row"><span class="f-label"><span class="icon" data-icon="shadow" data-icon-size="15"></span>Shadow</span><span class="f-val" id="shadowVal">35%</span></div>
+          <input type="range" id="shadowSlider" min="0" max="100" step="1" value="35"></div>
+      </div>
+      <div class="remove-bg">
+        <span>Remove background</span>
+        <label class="switch"><input type="checkbox" id="removeBg"><span class="switch-track"><span class="switch-thumb"></span></span></label>
+      </div>
+      <div class="note" id="removeBgNote">Transparent frame in preview; MP4 export may render it black.</div>
+    </div>
+
+    <div class="panel-page hidden" data-page="cursor">
+      <div class="panel-head"><span>CURSOR</span></div>
+      <label class="toggle"><input type="checkbox" id="cursorSmooth" checked> Smooth cursor</label>
+      <label class="toggle"><input type="checkbox" id="cursorShow" checked> Show cursor</label>
+      <div class="slider"><div class="slider-row"><span class="slider-label">Cursor size</span><span class="slider-val" id="cursorSizeVal">1.0×</span></div><input type="range" id="cursorSize" min="0.6" max="2" step="0.1" value="1" aria-label="Cursor size"></div>
+      <span class="note" id="cursorModeNote">Demo: smoothed cursor drawn by Glide</span>
+      <div class="panel-head sub-head"><span>CURSOR STYLE</span></div>
+      <div class="chip-row" id="cursorStyleRow">
+        <button class="chip sel" data-cursor-style="arrow">Arrow</button>
+        <button class="chip" data-cursor-style="ring">Ring</button>
+        <button class="chip" data-cursor-style="dot">Dot</button>
+      </div>
+      <label class="toggle"><input type="checkbox" id="cursorAutoHide" checked> Auto-hide when still</label>
+      <div class="slider"><div class="slider-row"><span class="slider-label">Hide after</span><span class="slider-val" id="cursorHideDelayVal">2.0s</span></div><input type="range" id="cursorHideDelay" min="0.5" max="6" step="0.1" value="2" aria-label="Cursor auto-hide delay"></div>
+      <span class="note">Style + auto-hide apply to Glide's drawn cursor (native full-screen/demo). Window capture keeps the real Windows cursor.</span>
+      <div class="panel-head sub-head"><span>CLICK SOUND</span></div>
+      <label class="toggle"><input type="checkbox" id="clickSoundOn"> Click sounds</label>
+      <div class="chip-row" id="clickSoundStyleRow">
+        <button class="chip sel" data-click-sound-style="soft">Soft</button>
+        <button class="chip" data-click-sound-style="pop">Pop</button>
+        <button class="chip" data-click-sound-style="tick">Tick</button>
+      </div>
+      <div class="slider"><div class="slider-row"><span class="slider-label">Click volume</span><span class="slider-val" id="clickSoundVolumeVal">50%</span></div><input type="range" id="clickSoundVolume" min="0" max="1" step="0.01" value="0.5" aria-label="Click sound volume"></div>
+      <span class="note">Synthesized clicks in preview and video export (GIF has no audio).</span>
+      <div class="panel-head sub-head"><span>CURSOR OVERLAYS</span></div>
+      <label class="toggle"><input type="checkbox" id="rippleOn" checked> Click ripple</label>
+      <label class="toggle"><input type="checkbox" id="highlightOn"> Highlight ring</label>
+      <label class="toggle"><input type="checkbox" id="trailOn" checked> Motion trail</label>
+      <div class="panel-head sub-head"><span>SELECTED ZOOM</span></div>
+      <span class="note" id="selZoomNote">Click a purple zoom block on the timeline to edit its timing, strength and focus.</span>
+      <div class="slider" id="selZoomWrap"><div class="slider-row"><span class="slider-label">Strength</span><span class="num-pair"><input type="number" id="selZoomNum" min="1.3" max="3" step="0.05" value="1.8">×</span></div><input type="range" id="selZoomStrength" min="1.3" max="3" step="0.05" value="1.8" aria-label="Selected zoom strength"></div>
+      <div class="num-grid">
+        <label>Start <input type="number" id="selZoomStart" min="0" step="0.1">s</label>
+        <label>End <input type="number" id="selZoomEnd" min="0" step="0.1">s</label>
+        <label>Focus X <input type="number" id="selZoomFocusX" min="0" max="100" step="1">%</label>
+        <label>Focus Y <input type="number" id="selZoomFocusY" min="0" max="100" step="1">%</label>
+      </div>
+      <div class="slider"><div class="slider-row"><span class="slider-label">Focus X</span><span class="slider-val" id="selZoomFocusXVal">50%</span></div><input type="range" id="selZoomFocusXRange" min="0" max="100" step="1" value="50" aria-label="Zoom focus X"></div>
+      <div class="slider"><div class="slider-row"><span class="slider-label">Focus Y</span><span class="slider-val" id="selZoomFocusYVal">50%</span></div><input type="range" id="selZoomFocusYRange" min="0" max="100" step="1" value="50" aria-label="Zoom focus Y"></div>
+      <span class="note">Tip: with a zoom selected, click anywhere on the preview to set its focus point there.</span>
+      <div class="chip-row">
+        <button class="chip" id="selZoomToggle" disabled>Disable zoom</button>
+        <button class="chip" id="selZoomDup" disabled>Duplicate</button>
+        <button class="chip" id="selZoomDel" disabled>Delete</button>
+      </div>
+      <div class="panel-head sub-head"><span>ZOOMS</span></div>
+      <label class="toggle"><input type="checkbox" id="zoomOn" checked> Auto zoom on clicks</label>
+      <div class="chip-row">
+        <button class="chip" data-zoom-preset="1.45">Subtle</button>
+        <button class="chip sel" data-zoom-preset="1.8">Normal</button>
+        <button class="chip" data-zoom-preset="2.2">Strong</button>
+      </div>
+      <div class="slider"><div class="slider-row"><span class="slider-label">Strength</span><span class="slider-val" id="zoomStrengthVal">1.8×</span></div><input type="range" id="zoomStrength" min="1.3" max="2.6" step="0.1" value="1.8" aria-label="Auto zoom strength"></div>
+      <span class="note" id="zoomNote"></span>
+      <button class="chip wide" id="addZoomBtn"><span class="icon" data-icon="plus" data-icon-size="14"></span>Add zoom at playhead</button>
+      <div id="zoomList"></div>
+    </div>
+
+    <div class="panel-page hidden" data-page="annotate">
+      <div class="panel-head"><span>ANNOTATE</span></div>
+      <span class="note">Add at the playhead, then drag it on the preview. Blocks on the annotation lane drag/resize like zooms. Everything renders in preview, video export and GIF.</span>
+      <div class="chip-row">
+        <button class="chip" id="addAnnText"><span class="icon" data-icon="type" data-icon-size="14"></span>Text</button>
+        <button class="chip" id="addAnnArrow"><span class="icon" data-icon="arrowUpRight" data-icon-size="14"></span>Arrow</button>
+        <button class="chip" id="addAnnBlur"><span class="icon" data-icon="blur" data-icon-size="14"></span>Blur mask</button>
+      </div>
+      <div class="panel-head sub-head"><span>SELECTED</span></div>
+      <span class="note" id="selAnnNote">No annotation selected — add one above or click a block on the annotation lane.</span>
+      <div id="annEditor" class="hidden">
+        <div id="annTextEditor">
+          <label class="field-label">Text
+            <input type="text" id="annText" class="text-input" maxlength="120" value="Look at this"></label>
+          <div class="slider"><div class="slider-row"><span class="slider-label">Font size</span><span class="slider-val" id="annFontVal">34px</span></div><input type="range" id="annFontSize" min="14" max="96" step="1" value="34" aria-label="Annotation font size"></div>
+          <label class="toggle"><input type="checkbox" id="annBg" checked> Background pill</label>
+        </div>
+        <div id="annArrowEditor" class="hidden">
+          <div class="slider"><div class="slider-row"><span class="slider-label">Arrow width</span><span class="slider-val" id="annWidthVal">7px</span></div><input type="range" id="annWidth" min="2" max="24" step="1" value="7" aria-label="Arrow width"></div>
+          <span class="note">Direction — or drag either endpoint on the preview.</span>
+          <div class="ann-dir-grid" id="annDirGrid" role="group" aria-label="Arrow direction">
+            <button class="chip ann-dir" data-ann-dir="upLeft" title="Up-left"><span class="icon ann-dir-ico" data-icon="arrowUpRight" data-icon-size="14"></span></button>
+            <button class="chip ann-dir" data-ann-dir="up" title="Up"><span class="icon ann-dir-ico" data-icon="arrowUpRight" data-icon-size="14"></span></button>
+            <button class="chip ann-dir" data-ann-dir="upRight" title="Up-right"><span class="icon ann-dir-ico" data-icon="arrowUpRight" data-icon-size="14"></span></button>
+            <button class="chip ann-dir" data-ann-dir="left" title="Left"><span class="icon ann-dir-ico" data-icon="arrowUpRight" data-icon-size="14"></span></button>
+            <span class="ann-dir-center"></span>
+            <button class="chip ann-dir" data-ann-dir="right" title="Right"><span class="icon ann-dir-ico" data-icon="arrowUpRight" data-icon-size="14"></span></button>
+            <button class="chip ann-dir" data-ann-dir="downLeft" title="Down-left"><span class="icon ann-dir-ico" data-icon="arrowUpRight" data-icon-size="14"></span></button>
+            <button class="chip ann-dir" data-ann-dir="down" title="Down"><span class="icon ann-dir-ico" data-icon="arrowUpRight" data-icon-size="14"></span></button>
+            <button class="chip ann-dir" data-ann-dir="downRight" title="Down-right"><span class="icon ann-dir-ico" data-icon="arrowUpRight" data-icon-size="14"></span></button>
+          </div>
+        </div>
+        <div id="annBlurEditor" class="hidden">
+          <div class="slider"><div class="slider-row"><span class="slider-label">Blur strength</span><span class="slider-val" id="annBlurVal">18px</span></div><input type="range" id="annBlur" min="2" max="48" step="1" value="18" aria-label="Blur strength"></div>
+          <div class="chip-row">
+            <button class="chip sel" data-ann-blur-style="blur">Blur</button>
+            <button class="chip" data-ann-blur-style="mosaic">Mosaic</button>
+          </div>
+          <div class="chip-row">
+            <button class="chip sel" data-ann-shape="rect">Rectangle</button>
+            <button class="chip" data-ann-shape="oval">Oval</button>
+          </div>
+          <span class="note">Privacy mask — hides whatever is under it in preview and export. Drag corners on the preview to resize.</span>
+        </div>
+        <label class="custom-color-row"><span>Color</span>
+          <input type="color" id="annColor" value="#ffffff">
+          <span class="custom-color-val" id="annColorVal">#FFFFFF</span></label>
+        <div class="chip-row" id="annEntryRow">
+          <button class="chip" data-ann-entry="none">No entry</button>
+          <button class="chip" data-ann-entry="fade">Fade in</button>
+          <button class="chip sel" data-ann-entry="pop">Pop in</button>
+        </div>
+        <div class="num-grid">
+          <label>Start <input type="number" id="annStart" min="0" step="0.1">s</label>
+          <label>End <input type="number" id="annEnd" min="0" step="0.1">s</label>
+        </div>
+        <label class="toggle"><input type="checkbox" id="annEnabled" checked> Enabled</label>
+        <div class="chip-row">
+          <button class="chip" id="annDup">Duplicate</button>
+          <button class="chip" id="annDel">Delete</button>
+        </div>
+      </div>
+      <div class="panel-head sub-head"><span>ANNOTATIONS</span></div>
+      <div id="annList"><span class="note">None yet.</span></div>
+    </div>
+
+    <div class="panel-page hidden" data-page="styles">
+      <div class="panel-head"><span>STYLE PRESETS</span></div>
+      <span class="note">One click applies the whole look: background, frame, cursor, captions, format and zoom strength. Star a preset to make it the default for new recordings and imports.</span>
+      <div id="presetList"></div>
+      <div class="panel-head sub-head"><span>SAVE CURRENT LOOK</span></div>
+      <label class="field-label">Preset name
+        <input type="text" id="presetName" class="text-input" maxlength="40" placeholder="e.g. My reel look"></label>
+      <button class="chip wide primary-chip" id="presetSave">Save current look as preset</button>
+      <span class="note" id="presetNote">Built-ins: Reel (9:16), Tutorial (16:9), Minimal. Your presets are saved on this PC and inside project files.</span>
+    </div>
+
+    <div class="panel-page hidden" data-page="camera">
+      <div class="panel-head"><span>CAMERA</span></div>
+      <label class="toggle"><input type="checkbox" id="faceOn" checked> Face bubble (optional webcam)</label>
+      <span class="note" id="cameraNote">Demo camera segment is on the timeline. Record with “Camera bubble” to capture a real one.</span>
+      <div class="slider"><div class="slider-row"><span class="slider-label">Bubble size</span><span class="slider-val" id="camSizeVal">1.0×</span></div><input type="range" id="camSize" min="0.6" max="1.6" step="0.05" value="1" aria-label="Camera bubble size"></div>
+      <div class="panel-head sub-head"><span>POSITION</span></div>
+      <div class="chip-row" id="camCornerRow">
+        <button class="chip" data-cam-corner="tl">Top left</button>
+        <button class="chip" data-cam-corner="tr">Top right</button>
+        <button class="chip" data-cam-corner="bl">Bottom left</button>
+        <button class="chip sel" data-cam-corner="br">Bottom right</button>
+      </div>
+      <div class="num-grid">
+        <label>X <input type="number" id="camPosX" min="0" max="100" step="1">%</label>
+        <label>Y <input type="number" id="camPosY" min="0" max="100" step="1">%</label>
+      </div>
+      <button class="chip wide" id="camPosReset">Reset bubble position</button>
+      <span class="note">Drag the bubble anywhere on the preview (snaps to corners, edges and center); drag its white handle to resize. Position/size apply to the selected segment, or all segments when none is selected.</span>
+      <div class="panel-head sub-head"><span>CAMERA SEGMENTS</span></div>
+      <button class="chip wide" id="addCamSegBtn"><span class="icon" data-icon="plus" data-icon-size="14"></span>Add camera segment at playhead</button>
+      <button class="chip wide" id="splitCamSegBtn"><span class="icon" data-icon="split" data-icon-size="14"></span>Split segment at playhead</button>
+      <span class="note" id="selCamNote">Select a camera segment to set its own bubble size and corner; otherwise size/corner apply to all.</span>
+      <span class="note">Bubble shows only inside enabled segments. Drag blocks on the camera track to move or resize.</span>
+      <div id="camSegList"></div>
+    </div>
+
+    <div class="panel-page hidden" data-page="captions">
+      <div class="panel-head"><span>CAPTIONS</span></div>
+      <label class="toggle"><input type="checkbox" id="captionsOn" checked> Captions</label>
+      <label class="toggle"><input type="checkbox" id="captionAuto" checked> Auto-generate after recording</label>
+      <span class="note">On-device Whisper — audio never leaves this PC. First use downloads the model once (Tiny ~42 MB / Base ~80 MB / Small ~252 MB / Medium ~740 MB CPU, ~1.0 GB GPU fp16 / ~1.9 GB GPU fp32 on GTX 1650-class cards), then it works offline. Bigger model = fewer mistakes, slower. No model is 100% accurate.</span>
+      <div id="captionAudioStatus" class="caption-audio-status">Demo clip — record with mic or import a video with speech to get captions.</div>
+      <label class="field-label">Language
+        <select id="captionLang" class="select">
+          <option value="auto">Auto detect</option>
+          <option value="hi" selected>Hindi / Hinglish</option>
+          <option value="en">English</option>
+        </select></label>
+      <label class="field-label">Model
+        <select id="captionModel" class="select">
+          <option value="Xenova/whisper-tiny">Tiny · ~42 MB · fastest, most mistakes</option>
+          <option value="Xenova/whisper-base" selected>Base · ~80 MB · recommended</option>
+          <option value="Xenova/whisper-small">Small · ~252 MB · better accuracy, slower on CPU</option>
+          <option value="Xenova/whisper-medium">Medium · expert/heavy · ~740 MB CPU / ~1.9 GB GPU fp32 · needs lots of VRAM, GPU recommended</option>
+        </select></label>
+      <div id="captionModelStatus" class="caption-audio-status">Checking downloaded Whisper models…</div>
+      <button class="chip wide" id="captionModelDelete">Delete selected model</button>
+      <label class="field-label">Transcription device
+        <select id="captionDevice" class="select">
+          <option value="auto" selected>Auto — GPU if available, else CPU</option>
+          <option value="gpu">GPU (WebGPU) — fastest, falls back to CPU</option>
+          <option value="cpu">CPU only</option>
+        </select></label>
+      <div id="captionDeviceStatus" class="caption-audio-status">Device: Auto — GPU is checked when captions generate.</div>
+      <label class="field-label">Custom vocabulary (names, terms)
+        <input type="text" id="captionVocab" class="text-input" maxlength="300" placeholder="e.g. Ableton, Serum, Piyush, Cook with Ableton"></label>
+      <span class="note">Words Glide should spell your way. Applies on the next Generate.</span>
+      <button class="chip wide primary-chip" id="transcribeBtn">Generate captions</button>
+      <div id="transcribeProgress" class="hidden">
+        <div class="bar"><div id="transcribeBar"></div></div>
+        <span class="note" id="transcribeStatus">Preparing…</span>
+        <button class="chip wide hidden" id="modelDownloadCancel">Cancel download (keeps partial for resume)</button>
+        <button class="chip wide hidden" id="captionCancelBtn">Cancel captions</button>
+      </div>
+      <div id="captionError" class="caption-error hidden"><span class="caption-error-body"><span id="captionErrorText"></span><details id="captionErrorDetails" class="caption-error-details hidden"><summary>Details</summary><span id="captionErrorRaw"></span></details></span><div class="caption-error-actions"><button class="chip" id="captionRetryBtn">Retry</button><button class="chip" id="captionUseSmallBtn">Use Small</button><button class="chip" id="captionUseCpuBtn">Use CPU</button></div></div>
+      <span class="note" id="captionNote">No transcript yet. Base is the default; Small is recommended on 4 GB GPUs; Medium is expert/heavy.</span>
+      <div class="panel-head sub-head"><span>STYLE</span></div>
+      <div class="slider"><div class="slider-row"><span class="slider-label">Caption timing offset</span><span class="slider-val" id="captionOffsetVal">0s</span></div><input type="range" id="captionOffset" min="-2" max="2" step="0.05" value="0" aria-label="Caption timing offset"></div>
+      <span class="note">Fine-tune if captions feel early/late: + shows them later, − earlier. Applies to preview and export.</span>
+      <div class="slider"><div class="slider-row"><span class="slider-label">Caption size</span><span class="slider-val" id="captionSizeVal">100%</span></div><input type="range" id="captionSize" min="0.7" max="1.5" step="0.05" value="1" aria-label="Caption size"></div>
+      <div class="chip-row" id="captionPosRow">
+        <button class="chip" data-caption-pos="top">Top</button>
+        <button class="chip" data-caption-pos="center">Center</button>
+        <button class="chip sel" data-caption-pos="bottom">Bottom</button>
+      </div>
+      <div class="num-grid">
+        <label>X <input type="number" id="captionPosX" min="0" max="100" step="1" value="50">%</label>
+        <label>Y <input type="number" id="captionPosY" min="0" max="100" step="1" value="92">%</label>
+      </div>
+      <button class="chip wide" id="captionPosReset">Reset caption position</button>
+      <span class="note">Drag the caption pill anywhere on the preview — it snaps to top / center / bottom and the middle. Position is identical in export and GIF.</span>
+      <label class="field-label">Caption font
+        <select id="captionFont" class="select">
+          <option value="jakarta" selected>Plus Jakarta Sans</option>
+          <option value="manrope">Manrope</option>
+          <option value="mono">Mono</option>
+        </select></label>
+      <label class="custom-color-row"><span>Text color</span>
+        <input type="color" id="captionColor" value="#ffffff">
+        <span class="custom-color-val" id="captionColorVal">#FFFFFF</span></label>
+      <label class="custom-color-row"><span>Pill color</span>
+        <input type="color" id="captionBgColor" value="#0a0a0b">
+        <span class="custom-color-val" id="captionBgColorVal">#0A0A0B</span></label>
+      <div class="slider"><div class="slider-row"><span class="slider-label">Pill opacity</span><span class="slider-val" id="captionBgOpacityVal">92%</span></div><input type="range" id="captionBgOpacity" min="0" max="1" step="0.01" value="0.92" aria-label="Caption pill opacity"></div>
+      <label class="toggle"><input type="checkbox" id="captionBold" checked> Bold captions</label>
+      <div class="slider"><div class="slider-row"><span class="slider-label">Words per line</span><span class="slider-val" id="captionWordsVal">7</span></div><input type="range" id="captionWords" min="2" max="12" step="1" value="7" aria-label="Caption words per line"></div>
+      <div class="slider"><div class="slider-row"><span class="slider-label">Max width</span><span class="slider-val" id="captionMaxWidthVal">86%</span></div><input type="range" id="captionMaxWidth" min="0.45" max="0.96" step="0.01" value="0.86" aria-label="Caption maximum width"></div>
+      <span class="note">Caption style is live in preview and identical in video/GIF export; style presets capture it.</span>
+      <div class="panel-head sub-head"><span>SEGMENTS</span></div>
+      <div id="captionSegList"><span class="note">Generated segments appear here — click a time to jump, edit text and start/end inline, duplicate or delete each line. Captions are edited here, not on the timeline.</span></div>
+      <div class="panel-head sub-head"><span>MANUAL LINE</span></div>
+      <input type="text" id="captionText" value="plugin dhundhne me time waste mat karo" maxlength="80">
+      <span class="note">Shown only before any transcript exists. Once captions are generated, only the timed segment at the playhead shows.</span>
+    </div>
+
+
+    <div class="panel-page hidden" data-page="audio">
+      <div class="panel-head"><span>MUSIC</span></div>
+      <span class="note" id="musicNote">No music yet — add a track and it mixes under your voice in preview and export. You can also drag an MP3/WAV/M4A/OGG file onto Glide.</span>
+      <button class="chip wide primary-chip" id="musicAddBtn"><span class="icon" data-icon="music" data-icon-size="14"></span>Add music track</button>
+      <input type="file" id="musicFile" accept="audio/*,.mp3,.wav,.m4a,.ogg,.opus,.aac,.flac" class="hidden">
+      <div id="musicEditor" class="hidden">
+        <div class="audio-track-name" id="musicName">Music</div>
+        <div class="slider"><div class="slider-row"><span class="slider-label">Music volume</span><span class="slider-val" id="musicVolVal">35%</span></div><input type="range" id="musicVolume" min="0" max="1" step="0.01" value="0.35" aria-label="Music volume"></div>
+        <div class="slider"><div class="slider-row"><span class="slider-label">Fade in</span><span class="slider-val" id="musicFadeInVal">0.8s</span></div><input type="range" id="musicFadeIn" min="0" max="5" step="0.1" value="0.8" aria-label="Music fade in"></div>
+        <div class="slider"><div class="slider-row"><span class="slider-label">Fade out</span><span class="slider-val" id="musicFadeOutVal">1.2s</span></div><input type="range" id="musicFadeOut" min="0" max="5" step="0.1" value="1.2" aria-label="Music fade out"></div>
+        <label class="toggle"><input type="checkbox" id="musicLoop"> Loop if shorter than clip</label>
+        <label class="toggle"><input type="checkbox" id="musicMute"> Mute music</label>
+        <span class="note">Drag the green music block to move it; drag its left grip to trim the song start, right grip to shorten.</span>
+        <button class="chip wide hidden" id="musicLocateBtn">Locate music file…</button>
+        <input type="file" id="musicLocateFile" accept="audio/*,.mp3,.wav,.m4a,.ogg,.opus,.aac,.flac,.webm" class="hidden">
+        <button class="chip wide" id="musicDelete">Delete music</button>
+      </div>
+      <div class="panel-head sub-head"><span>DUCKING</span></div>
+      <label class="toggle"><input type="checkbox" id="duckOn" checked> Lower music under voice</label>
+      <div class="slider"><div class="slider-row"><span class="slider-label">Duck amount</span><span class="slider-val" id="duckAmountVal">65%</span></div><input type="range" id="duckAmount" min="0" max="0.95" step="0.01" value="0.65" aria-label="Duck amount"></div>
+      <div class="slider"><div class="slider-row"><span class="slider-label">Voice threshold</span><span class="slider-val" id="duckThresholdVal">-38 dB</span></div><input type="range" id="duckThreshold" min="-60" max="-12" step="1" value="-38" aria-label="Voice threshold"></div>
+      <span class="note" id="duckNote">Uses caption timing + voiceover + clip loudness. Smooth attack/release, same in preview and export.</span>
+      <div class="panel-head sub-head"><span>VOICEOVER</span></div>
+      <span class="note" id="voiceNote">Record narration while the video plays. Clip + music mute during recording so they don't bleed into your mic — use the playhead position as the start.</span>
+      <label class="field-label">Microphone
+        <select id="voiceMicSelect" class="select"><option value="">Default microphone</option></select></label>
+      <button class="chip wide primary-chip" id="voiceRecordBtn"><span class="icon" data-icon="mic" data-icon-size="14"></span>Record voiceover</button>
+      <button class="chip wide hidden" id="voiceStopBtn"><span class="icon" data-icon="stop" data-icon-size="13"></span>Stop voiceover</button>
+      <div id="voiceEditor" class="hidden">
+        <div class="audio-track-name" id="voiceName">Voiceover</div>
+        <div class="slider"><div class="slider-row"><span class="slider-label">Voiceover volume</span><span class="slider-val" id="voiceVolVal">100%</span></div><input type="range" id="voiceVolume" min="0" max="1.5" step="0.01" value="1" aria-label="Voiceover volume"></div>
+        <label class="toggle"><input type="checkbox" id="voiceMute"> Mute voiceover</label>
+        <span class="note">Each recording adds its own orange segment — old ones are kept. Drag a segment to move it; grips trim its start/end. Volume/mute above edit the selected segment.</span>
+        <button class="chip wide hidden" id="voiceLocateBtn">Locate voiceover file…</button>
+        <input type="file" id="voiceLocateFile" accept="audio/*,.webm,.mp3,.wav,.m4a,.ogg,.opus" class="hidden">
+        <button class="chip wide" id="voiceDelete">Delete selected voiceover segment</button>
+      </div>
+      <div class="panel-head sub-head"><span>CLIP AUDIO</span></div>
+      <div class="slider"><div class="slider-row"><span class="slider-label">Clip volume</span><span class="slider-val" id="clipVolumeVal">100%</span></div><input type="range" id="clipVolumeSlider" min="0" max="1" step="0.05" value="1" aria-label="Clip volume"></div>
+      <label class="toggle"><input type="checkbox" id="clipMuteOn"> Mute clip audio (voiceover + music unaffected)</label>
+    </div>
+
+    <div class="panel-page hidden" data-page="settings">
+      <div class="panel-head"><span>FORMAT</span></div>
+      <div class="chip-row">
+        <button class="chip sel" data-format="16:9">16:9 · YouTube</button>
+        <button class="chip" data-format="9:16">9:16 · Reel</button>
+        <button class="chip" data-format="1:1">1:1 · Post</button>
+      </div>
+      <div class="panel-head sub-head"><span>EXPORT AS</span></div>
+      <div class="chip-row">
+        <button class="chip sel" data-export-kind="video">Video</button>
+        <button class="chip" data-export-kind="gif">GIF</button>
+      </div>
+      <div class="panel-head sub-head"><span>EXPORT QUALITY</span></div>
+      <div class="chip-row" id="exportQualityRow">
+        <button class="chip" data-export-quality="720">720p</button>
+        <button class="chip sel" data-export-quality="1080">1080p</button>
+        <button class="chip" data-export-quality="source">Source</button>
+      </div>
+      <div class="panel-head sub-head"><span>FRAME RATE</span></div>
+      <div class="chip-row" id="exportFpsRow">
+        <button class="chip" data-export-fps="24">24 fps</button>
+        <button class="chip" data-export-fps="30">30 fps</button>
+        <button class="chip sel" data-export-fps="60">60 fps</button>
+      </div>
+      <div class="panel-head sub-head"><span>GIF</span></div>
+      <div class="chip-row" id="gifFpsRow">
+        <button class="chip sel" data-gif-fps="12">12 fps</button>
+        <button class="chip" data-gif-fps="15">15 fps</button>
+        <button class="chip" data-gif-fps="20">20 fps</button>
+      </div>
+      <div class="chip-row" id="gifWidthRow">
+        <button class="chip" data-gif-width="480">480px</button>
+        <button class="chip sel" data-gif-width="640">640px</button>
+        <button class="chip" data-gif-width="800">800px</button>
+      </div>
+      <span class="note" id="exportOptNote">1080p · 60 fps · export renders in real time, so 60 fps needs a PC that can keep up.</span>
+      <div class="panel-head sub-head"><span>PERFORMANCE</span></div>
+      <label class="field-label">Lightweight preview
+        <select id="lightweightMode" class="select">
+          <option value="auto" selected>Auto — on for low-end PCs</option>
+          <option value="on">On — smoother, softer preview</option>
+          <option value="off">Off — sharpest preview</option>
+        </select></label>
+      <span class="note" id="lightweightNote">Preview only — export always renders at the full chosen resolution.</span>
+      <div class="panel-head sub-head"><span>AUDIO</span></div>
+      <div class="slider"><div class="slider-row"><span class="slider-label">Volume</span><span class="slider-val" id="volumeVal">100%</span></div><input type="range" id="volumeSlider" min="0" max="1" step="0.05" value="1" aria-label="Volume"></div>
+      <label class="toggle"><input type="checkbox" id="muteOn"> Mute clip audio</label>
+      <span class="note" id="audioNote">No audio in the demo — record with mic/system audio to hear it here</span>
+    </div>
+  </aside>
+</main>
+
+<!-- Record sheet -->
+<div id="recordSheet" class="sheet hidden">
+  <div class="sheet-card">
+    <div class="sheet-title">Record</div>
+    <div class="sheet-sub">Full screen uses native capture (cursor-free frames, smoothed cursor drawn by Glide). Window capture records the real cursor only — never two cursors. Pause anytime with the overlay pill or Ctrl+Shift+P; paused time is cut from the recording.</div>
+    <div id="sourceGrid"></div>
+    <div class="mic-row">
+      <label class="field-label mic-field">Microphone
+        <select id="micSelect" class="select"><option value="">Default microphone</option></select></label>
+      <div class="mic-meter-wrap" title="Microphone level">
+        <div class="mic-meter"><div id="micMeterBar"></div></div>
+        <span class="note" id="micMeterNote">Speak to test your mic</span>
+      </div>
+    </div>
+    <div class="mic-row cam-row hidden" id="camSelectRow">
+      <label class="field-label mic-field">Webcam (optional)
+        <select id="camSelect" class="select"><option value="">Default camera</option></select></label>
+      <span class="note" id="camSelectNote">Off by default. If no camera is available or permission is denied, recording continues without the bubble.</span>
+    </div>
+    <div class="sheet-toggles">
+      <label class="toggle"><input type="checkbox" id="micOn" checked> Microphone</label>
+      <label class="toggle"><input type="checkbox" id="camOn"> Webcam bubble (optional)</label>
+      <label class="toggle"><input type="checkbox" id="sysAudioOn"> System audio</label>
+      <label class="toggle"><input type="checkbox" id="minimizeOn"> Minimize Glide while recording</label>
+      <label class="toggle"><input type="checkbox" id="countdownOn" checked> 3-second countdown</label>
+    </div>
+    <div class="sheet-actions">
+      <button id="recordCancel" class="btn ghost">Cancel</button>
+      <button id="recordStart" class="btn export" disabled>Start recording</button>
+    </div>
+    <div class="note" id="recordNote"></div>
+  </div>
+</div>
+
+
+<!-- Export dialog (v0.9): resolution/fps/format chosen at export time -->
+<div id="exportSheet" class="sheet hidden" role="dialog" aria-label="Export">
+  <div class="sheet-card export-sheet-card">
+    <div class="sheet-title">Export</div>
+    <div class="sheet-sub" id="exportDialogSub">Choose resolution and frame rate, then export.</div>
+    <div class="panel-head sub-head"><span>FORMAT</span></div>
+    <div class="chip-row" id="exportDialogKindRow">
+      <button class="chip sel" data-dialog-kind="video">Video</button>
+      <button class="chip" data-dialog-kind="gif">GIF</button>
+    </div>
+    <div id="exportDialogVideoOpts">
+      <div class="panel-head sub-head"><span>RESOLUTION</span></div>
+      <div class="export-res-grid" id="exportDialogResRow">
+        <button class="export-res-card" data-dialog-quality="720"><strong>720p</strong><span data-dialog-res-px="720">1280×720</span></button>
+        <button class="export-res-card sel" data-dialog-quality="1080"><strong>1080p</strong><span data-dialog-res-px="1080">1920×1080</span></button>
+        <button class="export-res-card" data-dialog-quality="source"><strong>Source</strong><span data-dialog-res-px="source">1920×1080</span></button>
+      </div>
+      <div class="panel-head sub-head"><span>FRAME RATE</span></div>
+      <div class="chip-row" id="exportDialogFpsRow">
+        <button class="chip" data-dialog-fps="24">24 fps</button>
+        <button class="chip" data-dialog-fps="30">30 fps</button>
+        <button class="chip sel" data-dialog-fps="60">60 fps</button>
+      </div>
+    </div>
+    <div id="exportDialogGifOpts" class="hidden">
+      <div class="panel-head sub-head"><span>GIF SIZE</span></div>
+      <div class="chip-row" id="exportDialogGifWidthRow">
+        <button class="chip" data-dialog-gif-width="480">480px</button>
+        <button class="chip sel" data-dialog-gif-width="640">640px</button>
+        <button class="chip" data-dialog-gif-width="800">800px</button>
+      </div>
+      <div class="panel-head sub-head"><span>GIF FRAME RATE</span></div>
+      <div class="chip-row" id="exportDialogGifFpsRow">
+        <button class="chip sel" data-dialog-gif-fps="12">12 fps</button>
+        <button class="chip" data-dialog-gif-fps="15">15 fps</button>
+        <button class="chip" data-dialog-gif-fps="20">20 fps</button>
+      </div>
+    </div>
+    <div class="export-summary" id="exportDialogSummary">1920×1080 · 60 fps</div>
+    <div class="sheet-actions">
+      <button id="exportDialogCancel" class="btn ghost">Cancel</button>
+      <button id="exportDialogConfirm" class="btn export">Export</button>
+    </div>
+  </div>
+</div>
+
+<!-- Help / shortcuts -->
+<div id="helpSheet" class="sheet hidden" role="dialog" aria-label="Help and keyboard shortcuts">
+  <div class="sheet-card help-card">
+    <div class="sheet-title">Help</div>
+    <div class="sheet-sub">Record full screen for native capture (one smooth cursor drawn by Glide). Window capture keeps the real cursor only — never two. Or drag an MP4, WebM or MOV anywhere onto Glide to edit it. Exports save to Videos/Glide Exports; the folder icon opens it.</div>
+    <div class="help-grid">
+      <span><kbd>Space</kbd></span><span>Play / pause</span>
+      <span><kbd>←</kbd> / <kbd>→</kbd></span><span>Step one frame (Shift = 10 frames)</span>
+      <span><kbd>L</kbd></span><span>Loop playback — trim range, or the selected block's range</span>
+      <span><kbd>Ctrl+wheel</kbd></span><span>Zoom the timeline around the cursor; wheel pans when zoomed, Fit resets</span>
+      <span><kbd>Ctrl+Shift+S</kbd></span><span>Stop recording (works while minimized, or use the overlay pill at the top of the screen — it is not captured in the recording)</span>
+      <span><kbd>Ctrl+Shift+P</kbd></span><span>Pause / resume recording (paused time is cut out)</span>
+      <span><kbd>Ctrl+S</kbd> / <kbd>Ctrl+O</kbd> / <kbd>Ctrl+N</kbd></span><span>Save / open / new project (.glide file, media copied beside it; autosave draft every 15s)</span>
+      <span><kbd>F</kbd></span><span>Fullscreen preview (Esc exits)</span>
+      <span><kbd>Ctrl+Z</kbd> / <kbd>Ctrl+Shift+Z</kbd> / <kbd>Ctrl+Y</kbd></span><span>Undo / redo timeline edits</span>
+      <span><kbd>Ctrl+D</kbd></span><span>Duplicate selected block (zoom, speed, camera, annotation, caption segment)</span>
+      <span><kbd>Delete</kbd> / <kbd>Backspace</kbd></span><span>Delete the selected thing — main clip segment, zoom, speed, camera, annotation, music, voiceover segment or caption segment. Split cuts the selected main clip segment at the playhead; Duplicate copies it. Click a block or caption row to select it first (white outline). Shortcuts never fire while typing.</span>
+      <span><kbd>?</kbd></span><span>Open / close this shortcuts help</span>
+      <span><kbd>Esc</kbd></span><span>Exit fullscreen preview / close this help / cancel countdown</span>
+    </div>
+    <div class="sheet-sub help-note">Timeline: drag blocks to move them, drag their white grips to resize, click a block to edit it. Clip speed changes the whole clip; a speed segment overrides it inside its block. Reset timeline restores the original auto-made timeline and defaults.</div>
+    <div class="sheet-actions"><button id="helpClose" class="btn export">Done</button></div>
+  </div>
+</div>
+
+<div id="restoreSheet" class="sheet hidden" role="dialog" aria-label="Restore autosaved draft">
+  <div class="sheet-card">
+    <div class="sheet-title">Restore autosaved draft?</div>
+    <div class="sheet-sub" id="restoreSub">Glide found an autosaved draft from your last session.</div>
+    <div class="sheet-actions">
+      <button id="restoreDiscard" class="btn ghost">Discard draft</button>
+      <button id="restoreAccept" class="btn export">Restore draft</button>
+    </div>
+  </div>
+</div>
+
+<div id="countdownOverlay" class="hidden" aria-live="polite">
+  <div class="countdown-num" id="countdownNum">3</div>
+  <div class="countdown-sub">Recording starts…</div>
+  <button id="countdownCancel" class="btn ghost">Cancel</button>
+</div>
+
+<div id="dropOverlay" class="hidden" aria-hidden="true">
+  <div class="drop-card">
+    <span class="icon drop-icon" data-icon="upload" data-icon-size="34"></span>
+    <div class="drop-title">Drop video or music</div>
+    <div class="drop-sub">Video: MP4, WebM or MOV · Music: MP3, WAV, M4A or OGG</div>
+  </div>
+</div>
+
+<video id="srcVideo" class="hidden" playsinline></video>
+<video id="camVideo" class="hidden" playsinline muted></video>
+
+<script src="icons.js"></script>
+<script src="motion.js"></script>
+<script src="fix-duration.js"></script>
+<script src="gif.js"></script>
+<script src="project.js"></script>
+<script src="project-media.js"></script>
+<script src="captions-core.js"></script>
+<script src="pause-clock.js"></script>
+<script src="export-options.js"></script>
+<script src="annotations.js"></script>
+<script src="presets.js"></script>
+<script src="audio-tracks.js"></script>
+<script src="clip-segments.js"></script>
+<script src="tracks.js"></script>
+<script src="perf.js"></script>
+<script src="demo.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
