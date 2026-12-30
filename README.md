@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/assets/banner.png?v=metal1" alt="Glide — Record. Glide zooms. You just post. Free, open-source screen recorder and editor for Windows creators" width="100%">
+  <img src="docs/assets/banner.png?v=prev1" alt="Glide — Record. Glide zooms. You just post. Free, open-source screen recorder and editor for Windows creators" width="100%">
 </p>
 
 <p align="center">
