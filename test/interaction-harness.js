@@ -15,7 +15,8 @@ for (const ch of ['glide:sources','glide:displays','glide:set-capture','glide:na
   'glide:win-fullscreen-set','glide:win-is-fullscreen','glide:overlay-show','glide:overlay-hide',
   'glide:overlay-update','glide:native-pause','glide:project-save','glide:project-open',
   'glide:project-open-path','glide:project-recent','glide:autosave-write','glide:autosave-read',
-  'glide:autosave-clear','glide:confirm','glide:model-ensure','glide:model-status','glide:model-delete','glide:model-cancel','glide:exports-dir']) {
+  'glide:autosave-clear','glide:confirm','glide:model-ensure','glide:model-status','glide:model-delete','glide:model-cancel','glide:exports-dir',
+  'glide:update-state','glide:update-check','glide:update-install']) {
   ipcMain.handle(ch, (_e, arg) => {
     ipcCalls.push([ch, arg]);
     if (ch === 'glide:win-fullscreen-set') return { ok: true, fullscreen: !!arg };
@@ -47,6 +48,16 @@ for (const ch of ['glide:sources','glide:displays','glide:set-capture','glide:na
     if (ch === 'glide:model-delete') return { ok: true, modelId: arg && arg.modelId, deletedBytes: 80000000 };
     if (ch === 'glide:model-cancel') return { ok: true, cancelled: 1 };
     if (ch === 'glide:exports-dir') return { ok: true, path: '/tmp/Glide Exports' };
+    if (ch === 'glide:update-state') return { status: 'idle', currentVersion: '0.16.3',
+      latestVersion: null, installKind: 'portable', packaged: false, stage: null, error: null, progress: null };
+    if (ch === 'glide:update-check') return { status: 'available', currentVersion: '0.16.3',
+      latestVersion: '0.99.0', installKind: 'portable', packaged: false, stage: null, error: null,
+      progress: null, assetName: 'Glide-Setup-0.99.0.exe', assetSize: 180000000,
+      releaseUrl: 'https://github.com/CoderPiyush07/glide/releases/tag/v0.99.0', checkedAt: Date.now() };
+    if (ch === 'glide:update-install') return { ok: true, openedReleasePage: true, portable: true,
+      latestVersion: '0.99.0', state: { status: 'available', currentVersion: '0.16.3',
+        latestVersion: '0.99.0', installKind: 'portable', packaged: false, stage: 'install',
+        error: null, progress: null } };
     if (ch === 'glide:native-pause') return { ok: true, paused: !!arg };
     if (ch === 'glide:overlay-update') return { ok: true };
     return { ok: false, saved: false };
@@ -95,6 +106,10 @@ app.whenReady().then(async () => {
       detail: JSON.stringify(ipcCalls.filter(([c]) => c.startsWith('glide:project')).map(([c]) => c)) },
     { name: 'autosave write IPC called',
       pass: ipcCalls.some(([c]) => c === 'glide:autosave-write'), detail: '' },
+    { name: 'update check + install IPC called (no renderer URL)',
+      pass: ipcCalls.some(([c]) => c === 'glide:update-check') &&
+        ipcCalls.filter(([c]) => c === 'glide:update-install').every(([, a]) => a === undefined),
+      detail: JSON.stringify(ipcCalls.filter(([c]) => c.startsWith('glide:update')).map(([c]) => c)) },
   ];
   out.results.push(...extra);
   out.total = out.results.length;

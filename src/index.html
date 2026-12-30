@@ -34,6 +34,7 @@
     <button class="icon-btn" id="hdrFolder" title="Open exports folder" aria-label="Open exports folder"><span class="icon" data-icon="folder"></span></button>
     <button class="icon-btn" id="hdrUndo" title="Undo (Ctrl+Z)"><span class="icon" data-icon="undo"></span></button>
     <button class="icon-btn" id="hdrRedo" title="Redo (Ctrl+Shift+Z)"><span class="icon" data-icon="redo"></span></button>
+    <button class="icon-btn" id="hdrReport" title="Report a bug" aria-label="Report a bug"><span class="icon" data-icon="bug"></span></button>
     <button class="icon-btn" id="hdrHelp" title="Help"><span class="icon" data-icon="help"></span></button>
     <button class="icon-btn" id="hdrPanel" title="Toggle panel"><span class="icon" data-icon="panel"></span></button>
   </div>
@@ -45,6 +46,17 @@
     <button id="winClose" class="win-btn close" title="Close" aria-label="Close"><span class="win-ico close-ico"></span></button>
   </div>
 </header>
+
+<div id="updateBanner" class="update-banner hidden" role="status">
+  <div class="update-banner-text">
+    <strong id="updateBannerTitle">Update available</strong>
+    <span id="updateBannerNote"></span>
+  </div>
+  <div class="update-banner-actions">
+    <button id="updateNowBtn" class="btn export">Update now</button>
+    <button id="updateLaterBtn" class="btn ghost">Later</button>
+  </div>
+</div>
 
 <main>
   <section id="leftCol">
@@ -544,6 +556,14 @@
       <div class="slider"><div class="slider-row"><span class="slider-label">Volume</span><span class="slider-val" id="volumeVal">100%</span></div><input type="range" id="volumeSlider" min="0" max="1" step="0.05" value="1" aria-label="Volume"></div>
       <label class="toggle"><input type="checkbox" id="muteOn"> Mute clip audio</label>
       <span class="note" id="audioNote">No audio in the demo — record with mic/system audio to hear it here</span>
+      <div class="panel-head sub-head"><span>UPDATES</span></div>
+      <span class="note" id="updateVersionNote">Glide checks GitHub for updates on launch.</span>
+      <button class="chip wide" id="updateCheckBtn">Check for updates</button>
+      <button class="chip wide primary-chip hidden" id="updateSettingsNowBtn">Update now</button>
+      <span class="note" id="updateStatusNote" role="status"></span>
+      <div class="panel-head sub-head"><span>SUPPORT</span></div>
+      <button class="chip wide" id="settingsReport"><span class="icon" data-icon="bug" data-icon-size="14"></span>Report a bug</button>
+      <span class="note">Opens a short form. Nothing is sent unless you press Send in it — Glide has no other telemetry.</span>
     </div>
   </aside>
 </main>
@@ -650,7 +670,49 @@
       <span><kbd>Esc</kbd></span><span>Exit fullscreen preview / close this help / cancel countdown</span>
     </div>
     <div class="sheet-sub help-note">Timeline: drag blocks to move them, drag their white grips to resize, click a block to edit it. Clip speed changes the whole clip; a speed segment overrides it inside its block. Reset timeline restores the original auto-made timeline and defaults.</div>
-    <div class="sheet-actions"><button id="helpClose" class="btn export">Done</button></div>
+    <div class="sheet-actions"><button id="helpReport" class="btn ghost"><span class="icon" data-icon="bug" data-icon-size="14"></span>Report a bug</button><button id="helpClose" class="btn export">Done</button></div>
+  </div>
+</div>
+
+<!-- Report a bug: nothing leaves the PC unless Send is pressed here.
+     System info below is auto-filled, shown, and editable/removable;
+     cleared fields are not sent. When the backend is not configured
+     (src/report-config.js empty) Send is disabled and Copy is offered. -->
+<div id="reportSheet" class="sheet hidden" role="dialog" aria-modal="true" aria-label="Report a bug">
+  <div class="sheet-card report-card">
+    <div class="sheet-title">Report a bug</div>
+    <div class="sheet-sub">Tell us what broke. Only what is in this form is sent, and only when you press Send report. Glide has no other telemetry.</div>
+    <div id="reportBackendNote" class="report-backend-note hidden" role="status"></div>
+    <div class="report-form">
+      <label class="field-label">Title
+        <input type="text" id="reportTitle" class="text-input" maxlength="120" placeholder="e.g. Export freezes at 90%"></label>
+      <label class="field-label">What happened?
+        <textarea id="reportDescription" class="text-input report-textarea" maxlength="4000" rows="3" placeholder="What went wrong, and what did you expect instead?"></textarea></label>
+      <label class="field-label">Steps to reproduce
+        <textarea id="reportSteps" class="text-input report-textarea" maxlength="4000" rows="3" placeholder="1. Record full screen&#10;2. Add captions&#10;3. Export — it freezes"></textarea></label>
+      <label class="field-label">Contact (optional)
+        <input type="text" id="reportContact" class="text-input" maxlength="200" placeholder="Email or handle, only if you want a reply"></label>
+      <div class="panel-head sub-head"><span>SYSTEM INFO SENT WITH THE REPORT</span></div>
+      <span class="note">Auto-filled so the bug can be reproduced. Edit anything, or clear a field to leave it out — cleared fields are not sent.</span>
+      <div class="report-system-grid">
+        <label class="field-label">Glide version
+          <span class="report-sys-row"><input type="text" id="reportAppVersion" class="text-input" maxlength="40"><button type="button" class="report-sys-clear" data-report-clear="reportAppVersion" title="Remove Glide version from the report" aria-label="Remove Glide version from the report"><span class="icon" data-icon="x" data-icon-size="13"></span></button></span></label>
+        <label class="field-label">Windows version
+          <span class="report-sys-row"><input type="text" id="reportWindowsVersion" class="text-input" maxlength="120"><button type="button" class="report-sys-clear" data-report-clear="reportWindowsVersion" title="Remove Windows version from the report" aria-label="Remove Windows version from the report"><span class="icon" data-icon="x" data-icon-size="13"></span></button></span></label>
+        <label class="field-label">GPU
+          <span class="report-sys-row"><input type="text" id="reportGpu" class="text-input" maxlength="200" placeholder="Not detected — type it or leave blank"><button type="button" class="report-sys-clear" data-report-clear="reportGpu" title="Remove GPU from the report" aria-label="Remove GPU from the report"><span class="icon" data-icon="x" data-icon-size="13"></span></button></span></label>
+        <label class="field-label">RAM
+          <span class="report-sys-row"><input type="text" id="reportRam" class="text-input" maxlength="60"><button type="button" class="report-sys-clear" data-report-clear="reportRam" title="Remove RAM from the report" aria-label="Remove RAM from the report"><span class="icon" data-icon="x" data-icon-size="13"></span></button></span></label>
+      </div>
+      <textarea id="reportCopyFallback" class="text-input report-textarea hidden" rows="8" readonly aria-label="Report text — copy it manually"></textarea>
+      <div id="reportStatus" class="report-status" role="status" aria-live="polite"></div>
+    </div>
+    <div class="sheet-actions report-actions">
+      <button id="reportCopy" class="btn ghost">Copy report text</button>
+      <span class="spacer"></span>
+      <button id="reportCancel" class="btn ghost">Cancel</button>
+      <button id="reportSend" class="btn export">Send report</button>
+    </div>
   </div>
 </div>
 
@@ -698,6 +760,7 @@
 <script src="tracks.js"></script>
 <script src="perf.js"></script>
 <script src="demo.js"></script>
+<script src="report.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

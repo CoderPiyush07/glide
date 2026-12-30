@@ -1871,6 +1871,46 @@
     window.__glide.resetTimeline(); await sleep(80);
     S().captionSegments = []; S().captionAuto = true; window.__glide.renderCaptionSegList();
 
+    // ---- auto-update: Settings check -> banner -> Later -> Settings Update now ----
+    await clickEl(rail('settings'), 'rail settings update');
+    check('update: Settings shows version + Check for updates',
+      !!$('updateCheckBtn') && /Glide v0\.16\.3 · portable build/.test($('updateVersionNote').textContent),
+      $('updateVersionNote') && $('updateVersionNote').textContent);
+    await clickEl($('updateCheckBtn'), 'check for updates');
+    await sleep(120);
+    check('update: banner shows available version + SmartScreen/portable note',
+      !$('updateBanner').classList.contains('hidden') &&
+      /Update available — Glide v0\.99\.0 \(you have v0\.16\.3\)/.test($('updateBannerTitle').textContent) &&
+      /portable build updates from the GitHub release page/.test($('updateBannerNote').textContent) &&
+      !$('updateSettingsNowBtn').classList.contains('hidden'),
+      $('updateBannerTitle').textContent + ' | ' + $('updateBannerNote').textContent);
+    window.__glide.renderUpdateState({ status: 'downloading', currentVersion: '0.16.3',
+      latestVersion: '0.99.0', installKind: 'installed', stage: 'download', progress: 42, error: null });
+    check('update: download progress % renders in banner + Settings',
+      /Downloading Glide v0\.99\.0… 42%/.test($('updateBannerTitle').textContent) &&
+      /Downloading… 42%/.test($('updateSettingsNowBtn').textContent) &&
+      $('updateNowBtn').disabled === true,
+      $('updateBannerTitle').textContent);
+    window.__glide.renderUpdateState({ status: 'error', currentVersion: '0.16.3',
+      latestVersion: null, installKind: 'installed', stage: 'download',
+      error: 'Update download failed: installer download incomplete (10/180 bytes)', progress: null });
+    check('update: failure names its stage in Settings, no banner',
+      /Update download failed/.test($('updateStatusNote').textContent) &&
+      $('updateBanner').classList.contains('hidden'),
+      $('updateStatusNote').textContent);
+    await clickEl($('updateCheckBtn'), 'check for updates again');
+    await sleep(120);
+    await clickEl($('updateLaterBtn'), 'update later');
+    check('update: Later hides banner, Settings Update now remains',
+      $('updateBanner').classList.contains('hidden') &&
+      !$('updateSettingsNowBtn').classList.contains('hidden') &&
+      /postponed/.test($('status').textContent), $('status').textContent);
+    await clickEl($('updateSettingsNowBtn'), 'settings update now');
+    await sleep(200);
+    check('update: portable Update now opens release page (status says so)',
+      /Opened the Glide v0\.99\.0 release page on GitHub/.test($('status').textContent),
+      $('status').textContent);
+
     // export cancel: start demo export, cancel mid-render, nothing saved
     const expPromise = window.__glide.exportVideo();
     await sleep(700);

@@ -58,6 +58,8 @@ Download the latest build from the [GitHub Releases](https://github.com/CoderPiy
 
 > **SmartScreen warning?** The installer isn't code-signed yet, so Windows may warn on first run. Click **More info → Run anyway**. Only download Glide from this repo's releases.
 
+**Updates:** Glide checks this repo's GitHub Releases on launch (and via Settings → Check for updates). Installed copies can download the new `Glide-Setup` installer in-app — settings, projects and caption models are kept; the portable zip opens the release page instead. The installer isn't code-signed yet, so SmartScreen may warn on update too (More info → Run anyway).
+
 Requirements: Windows 10 2004+ or Windows 11, 64-bit. A modest GPU speeds up captions; CPU works too. Uninstalling deletes downloaded caption models and app data by default — your projects and exports in `Videos` are kept unless you tick that box.
 
 ## Shortcuts
@@ -76,7 +78,7 @@ Requirements: Windows 10 2004+ or Windows 11, 64-bit. A modest GPU speeds up cap
 
 ## Privacy
 
-Offline by default. Recording, editing, captions and export never upload anything — no account, no telemetry, no watermark. The only download is the optional Whisper caption model on first use, cached on your PC. After that, Glide works fully offline.
+Offline by default. Recording, editing, captions and export never upload anything — no account, no telemetry, no watermark. The only downloads are the optional Whisper caption model on first use (cached on your PC) and the update check/installer from this repo's GitHub Releases. No usage data is sent with either.
 
 ## Contributing
 

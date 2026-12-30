@@ -50,6 +50,30 @@ UninstPage custom un.OptionsPageCreate un.OptionsPageLeave
 !insertmacro MUI_LANGUAGE "English"
 
 Function .onInit
+  ; Auto-update launches us with /UPDATE and then quits Glide itself:
+  ; wait briefly for it to exit instead of prompting to kill it.
+  ; Settings/models (userData) and projects/exports (Videos) live
+  ; outside $INSTDIR and are never touched by an update install.
+  ${GetParameters} $0
+  ClearErrors
+  ${GetOptions} $0 "/UPDATE" $1
+  ${IfNot} ${Errors}
+    StrCpy $2 0
+    updateWait:
+      nsExec::ExecToStack 'cmd /c tasklist /FI "IMAGENAME eq Glide.exe" /NH | find /I "Glide.exe"'
+      Pop $0
+      ${If} $0 != 0
+        Goto updateReady
+      ${EndIf}
+      IntOp $2 $2 + 1
+      ${If} $2 >= 20
+        Goto updateReady ; ~10s: fall through, file copy will report any lock
+      ${EndIf}
+      Sleep 500
+      Goto updateWait
+    updateReady:
+    Return
+  ${EndIf}
   ; If Glide is running, ask before closing it (upgrade over a live copy
   ; would fail to overwrite Glide.exe).
   nsExec::ExecToStack 'cmd /c tasklist /FI "IMAGENAME eq Glide.exe" /NH | find /I "Glide.exe"'
@@ -91,6 +115,15 @@ Section "Glide (required)" SecMain
   WriteRegStr HKCU "Software\Glide\Capabilities" "ApplicationDescription" "Screen Studio-style screen recorder for Windows"
   WriteRegStr HKCU "Software\Glide\Capabilities" "ApplicationIcon" "$INSTDIR\Glide.exe,0"
   WriteRegStr HKCU "Software\Glide\Capabilities\FileAssociations" ".glide" "Glide.Project"
+
+  ; Install marker beside Glide.exe: auto-update uses it to tell an
+  ; installed copy (self-updates via this installer) from the portable
+  ; zip, which never contains it. Removed with $INSTDIR on uninstall.
+  FileOpen $0 "$INSTDIR\.glide-installed" w
+  FileWrite $0 "${VERSION}$\r$\n"
+  FileClose $0
+  WriteRegStr HKCU "Software\Glide" "InstalledVersion" "${VERSION}"
+  WriteRegStr HKCU "Software\Glide" "InstallLocation" "$INSTDIR"
 
   ; ---- uninstall registration ----
   WriteUninstaller "$INSTDIR\Uninstall Glide.exe"

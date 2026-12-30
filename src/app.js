@@ -12,6 +12,7 @@ const Aud = window.GlideAudioTracks;
 const ClipSegs = window.GlideClipSegments;
 const Tracks = window.GlideTracks;
 const Perf = window.GlidePerf;
+const Report = window.GlideReport;
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
 
@@ -3699,6 +3700,7 @@ document.addEventListener('keydown', (e) => {
   }
   if (e.code === 'Escape') {
     if (state.previewFullscreen && !document.fullscreenElement) { toggleFullscreenPreview(false); return; }
+    if (!$('reportSheet').classList.contains('hidden')) { closeReport(); return; }
     if (!$('helpSheet').classList.contains('hidden')) { closeHelp(); return; }
     if (!$('countdownOverlay').classList.contains('hidden')) { countdownCancelFlag = true; return; }
     if (!$('recordSheet').classList.contains('hidden')) { $('recordSheet').classList.add('hidden'); return; }
@@ -4370,6 +4372,13 @@ $('hdrHelp').addEventListener('click', openHelp);
 $('railHelp').addEventListener('click', openHelp);
 $('helpClose').addEventListener('click', closeHelp);
 $('helpSheet').addEventListener('click', (e) => { if (e.target === $('helpSheet')) closeHelp(); });
+$('hdrReport').addEventListener('click', openReport);
+$('helpReport').addEventListener('click', openReport);
+$('settingsReport').addEventListener('click', openReport);
+$('reportCancel').addEventListener('click', closeReport);
+$('reportSend').addEventListener('click', sendReport);
+$('reportCopy').addEventListener('click', copyReportText);
+$('reportSheet').addEventListener('click', (e) => { if (e.target === $('reportSheet')) closeReport(); });
 $('countdownCancel').addEventListener('click', () => { countdownCancelFlag = true; });
 $('hdrPanel').addEventListener('click', () => {
   const panel = $('panel'), rail = $('rail');
@@ -4754,6 +4763,228 @@ function updateBusy() {
 }
 function openHelp() { $('helpSheet').classList.remove('hidden'); }
 function closeHelp() { $('helpSheet').classList.add('hidden'); }
+
+// ---------- Report a bug ----------
+// Nothing is collected or sent until this form is opened, and nothing
+// leaves the PC unless Send is pressed. System info is auto-filled into
+// visible, editable inputs; clearing a field omits it from the report.
+// Submission runs in the main process (glide:report-submit); when the
+// backend is not configured the form says so, disables Send, and offers
+// Copy report text instead — never a fake success.
+const REPORT_SYS_INPUTS = {
+  appVersion: 'reportAppVersion', windowsVersion: 'reportWindowsVersion',
+  gpu: 'reportGpu', ram: 'reportRam',
+};
+const reportState = {
+  configured: null, // null = not checked yet
+  sending: false,
+  sentOk: false,
+  autoSystem: {}, // last auto-filled value per system field
+  touchedSystem: new Set(), // fields the user edited/cleared: never auto-refill
+};
+function setReportStatus(msg, kind) {
+  const el = $('reportStatus');
+  el.textContent = msg || '';
+  el.className = 'report-status' + (kind ? ' ' + kind : '');
+}
+function syncReportButtons() {
+  $('reportSend').disabled = reportState.sending ||
+    reportState.configured !== true || reportState.sentOk;
+  $('reportSend').textContent = reportState.sending ? 'Sending…' : 'Send report';
+  $('reportCopy').disabled = reportState.sending;
+  $('reportCancel').textContent = reportState.sentOk ? 'Close' : 'Cancel';
+}
+function showReportBackendNote(text) {
+  const note = $('reportBackendNote');
+  note.textContent = text || '';
+  note.classList.toggle('hidden', !text);
+}
+function fillReportSystemField(field, value) {
+  if (!value || reportState.touchedSystem.has(field)) return;
+  const input = $(REPORT_SYS_INPUTS[field]);
+  if (input.value && input.value !== reportState.autoSystem[field]) return;
+  input.value = value;
+  reportState.autoSystem[field] = value;
+}
+function detectGpuName() {
+  try {
+    const canvas = document.createElement('canvas');
+    const gl = canvas.getContext('webgl2') || canvas.getContext('webgl');
+    if (!gl) return '';
+    const ext = gl.getExtension('WEBGL_debug_renderer_info');
+    const raw = String((ext && gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)) ||
+      gl.getParameter(gl.RENDERER) || '');
+    const lose = gl.getExtension('WEBGL_lose_context');
+    if (lose) lose.loseContext();
+    // "ANGLE (NVIDIA, NVIDIA GeForce GTX 1650 Direct3D11 vs_5_0 ps_5_0)"
+    const angle = /^ANGLE \([^,]+,\s*([^,)]+)/.exec(raw);
+    const name = (angle ? angle[1] : raw)
+      .replace(/\s+(Direct3D|OpenGL|Vulkan|Metal).*$/i, '').trim();
+    return name.slice(0, Report.LIMITS.gpu);
+  } catch (_) { return ''; }
+}
+async function openReport() {
+  closeHelp();
+  $('reportSheet').classList.remove('hidden');
+  $('reportCopyFallback').classList.add('hidden');
+  if (!reportState.sentOk) setReportStatus('');
+  syncReportButtons();
+  fillReportSystemField('gpu', detectGpuName());
+  if (!window.glideAPI || !window.glideAPI.reportContext) {
+    reportState.configured = false;
+    showReportBackendNote('The report backend could not be checked in this build, so Send is disabled. Use "Copy report text" and paste it wherever you report bugs. Nothing has been sent.');
+    syncReportButtons();
+    return;
+  }
+  try {
+    const ctx = await window.glideAPI.reportContext();
+    const system = (ctx && ctx.system) || {};
+    fillReportSystemField('appVersion', system.appVersion);
+    fillReportSystemField('windowsVersion', system.windowsVersion);
+    fillReportSystemField('ram', system.ram);
+    reportState.configured = !!(ctx && ctx.configured);
+    if (reportState.configured) {
+      showReportBackendNote('');
+    } else {
+      const parts = [];
+      if (ctx && ctx.missing && ctx.missing.length) parts.push('missing ' + ctx.missing.join(', '));
+      if (ctx && ctx.invalid && ctx.invalid.length) parts.push('invalid ' + ctx.invalid.join(', '));
+      showReportBackendNote('Bug report backend is not configured in this build yet' +
+        (parts.length ? ' (' + parts.join('; ') + ' in src/report-config.js)' : '') +
+        ', so Send is disabled. Use "Copy report text" and paste it wherever you report bugs. Nothing has been sent.');
+    }
+  } catch (e) {
+    reportState.configured = false;
+    showReportBackendNote('The report backend could not be checked (' +
+      String((e && e.message) || e) + '), so Send is disabled. Use "Copy report text" and paste it wherever you report bugs. Nothing has been sent.');
+  }
+  syncReportButtons();
+  $('reportTitle').focus();
+}
+function closeReport() {
+  if (reportState.sending) {
+    setReportStatus('Still sending — wait for the result before closing.', 'err');
+    return;
+  }
+  $('reportSheet').classList.add('hidden');
+}
+function collectReport() {
+  const system = {};
+  for (const field of Object.keys(REPORT_SYS_INPUTS)) {
+    system[field] = $(REPORT_SYS_INPUTS[field]).value;
+  }
+  return {
+    title: $('reportTitle').value,
+    description: $('reportDescription').value,
+    steps: $('reportSteps').value,
+    contact: $('reportContact').value,
+    system,
+  };
+}
+const REPORT_FIELD_INPUTS = {
+  title: 'reportTitle', description: 'reportDescription', steps: 'reportSteps',
+  contact: 'reportContact', ...REPORT_SYS_INPUTS,
+};
+function validatedReportOrShowErrors() {
+  const verdict = Report.validateReport(collectReport());
+  for (const id of Object.values(REPORT_FIELD_INPUTS)) {
+    $(id).classList.remove('report-field-error');
+  }
+  if (verdict.ok) return verdict.report;
+  const fields = Object.keys(verdict.errors);
+  for (const field of fields) {
+    if (REPORT_FIELD_INPUTS[field]) $(REPORT_FIELD_INPUTS[field]).classList.add('report-field-error');
+  }
+  setReportStatus(verdict.errors[fields[0]], 'err');
+  if (REPORT_FIELD_INPUTS[fields[0]]) $(REPORT_FIELD_INPUTS[fields[0]]).focus();
+  return null;
+}
+async function copyReportText() {
+  const report = validatedReportOrShowErrors();
+  if (!report) return;
+  const text = Report.formatReportText(report);
+  try {
+    await navigator.clipboard.writeText(text);
+    $('reportCopyFallback').classList.add('hidden');
+    setReportStatus('Report text copied — paste it wherever you report bugs. Nothing was sent from Glide.', 'ok');
+    return;
+  } catch (_) { /* fall through to manual copy */ }
+  const fallback = $('reportCopyFallback');
+  fallback.value = text;
+  fallback.classList.remove('hidden');
+  fallback.focus();
+  fallback.select();
+  let copied = false;
+  try { copied = document.execCommand('copy'); } catch (_) { copied = false; }
+  if (copied) {
+    fallback.classList.add('hidden');
+    setReportStatus('Report text copied — paste it wherever you report bugs. Nothing was sent from Glide.', 'ok');
+  } else {
+    setReportStatus('Copy failed — the report text is shown above; select it and press Ctrl+C. Nothing was sent from Glide.', 'err');
+  }
+}
+async function sendReport() {
+  if (reportState.sending) return;
+  const report = validatedReportOrShowErrors();
+  if (!report) return;
+  reportState.sending = true;
+  setReportStatus('Sending report…');
+  syncReportButtons();
+  let result;
+  try {
+    result = await window.glideAPI.reportSubmit(report);
+  } catch (e) {
+    result = { ok: false, code: 'ipc',
+      error: 'Sending failed inside Glide (' + String((e && e.message) || e) + '). Nothing was sent.' };
+  }
+  reportState.sending = false;
+  if (result && result.ok) {
+    reportState.sentOk = true;
+    for (const id of ['reportTitle', 'reportDescription', 'reportSteps', 'reportContact']) {
+      $(id).value = '';
+    }
+    $('reportCopyFallback').classList.add('hidden');
+    const msg = 'Report sent. Thank you!' +
+      (result.id ? ' Reference: ' + result.id : '');
+    setReportStatus(msg, 'ok');
+    setStatus(msg);
+  } else {
+    const code = result && result.code;
+    if (code === 'not-configured') {
+      reportState.configured = false;
+      showReportBackendNote('Bug report backend is not configured in this build yet, so Send is disabled. Use "Copy report text" and paste it wherever you report bugs. Nothing has been sent.');
+    }
+    if (code === 'invalid' && result.errors) {
+      for (const field of Object.keys(result.errors)) {
+        if (REPORT_FIELD_INPUTS[field]) $(REPORT_FIELD_INPUTS[field]).classList.add('report-field-error');
+      }
+    }
+    const retryHint = ['http', 'network', 'timeout', 'bad-response', 'busy', 'rate-limited', 'ipc']
+      .includes(code)
+      ? ' Your text is still here — retry, or copy the report text instead.' : '';
+    setReportStatus(((result && result.error) || 'Sending failed. Nothing was sent.') + retryHint, 'err');
+  }
+  syncReportButtons();
+}
+// Report form field wiring (after REPORT_* consts above — TDZ).
+document.querySelectorAll('[data-report-clear]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const input = $(btn.dataset.reportClear);
+    input.value = '';
+    input.classList.remove('report-field-error');
+    const field = Object.keys(REPORT_SYS_INPUTS)
+      .find((f) => REPORT_SYS_INPUTS[f] === btn.dataset.reportClear);
+    if (field) reportState.touchedSystem.add(field); // cleared stays cleared
+    input.focus();
+  });
+});
+for (const [field, id] of Object.entries(REPORT_FIELD_INPUTS)) {
+  $(id).addEventListener('input', () => {
+    $(id).classList.remove('report-field-error');
+    if (REPORT_SYS_INPUTS[field]) reportState.touchedSystem.add(field);
+    if (reportState.sentOk) { reportState.sentOk = false; syncReportButtons(); }
+  });
+}
 let countdownCancelFlag = false;
 async function runCountdown() {
   countdownCancelFlag = false;
@@ -7163,6 +7394,138 @@ async function getMicStream() {
 }
 
 
+// ---------- auto-update (GitHub releases) ----------
+// Main owns the check/download/install and pushes state; this only
+// renders it. Launch-check failures never banner — the exact stage
+// shows in Settings → Updates. Later dismisses the banner for that
+// version only; Settings keeps the Update now button.
+let updateUiState = null;
+let updateBannerDismissedFor = null;
+const UPDATE_SMARTSCREEN_NOTE = 'The installer is not code-signed yet, so Windows SmartScreen may warn — choose More info → Run anyway.';
+function renderUpdateState(s) {
+  if (!s || typeof s !== 'object') return;
+  updateUiState = s;
+  const cur = s.currentVersion || '?';
+  const latest = s.latestVersion || null;
+  const portable = s.installKind !== 'installed';
+  const busy = ['checking', 'downloading', 'installing'].includes(s.status);
+  if ($('updateVersionNote')) {
+    $('updateVersionNote').textContent =
+      `Glide v${cur} · ${portable ? 'portable build' : 'installed build'} — checks GitHub (CoderPiyush07/glide) for updates on launch.`;
+  }
+  let note = '';
+  if (s.status === 'checking') note = 'Checking GitHub for updates…';
+  else if (s.status === 'up-to-date') {
+    note = `You're on the latest version (v${cur}).` +
+      (s.checkedAt ? ` Checked ${new Date(s.checkedAt).toLocaleTimeString()}.` : '');
+  } else if (s.status === 'available') {
+    note = s.error || (portable
+      ? `Glide v${latest} is available. This portable build updates from the GitHub release page — Update now opens it. ${UPDATE_SMARTSCREEN_NOTE}`
+      : `Glide v${latest} is available. Update now downloads the installer, then Glide closes and the installer opens — settings, projects and caption models are kept. ${UPDATE_SMARTSCREEN_NOTE}`);
+  } else if (s.status === 'downloading') {
+    note = `Downloading Glide v${latest} installer from GitHub… ${s.progress == null ? 0 : s.progress}%`;
+  } else if (s.status === 'installing') {
+    note = `Installer downloaded — Glide will close and the Glide v${latest} installer will open. ${UPDATE_SMARTSCREEN_NOTE}`;
+  } else if (s.status === 'error') {
+    note = s.error || `Update ${s.stage || 'check'} failed.`;
+  } else {
+    note = 'Not checked yet this session.';
+  }
+  if ($('updateStatusNote')) $('updateStatusNote').textContent = note;
+  if ($('updateCheckBtn')) $('updateCheckBtn').disabled = busy;
+  const showSettingsNow = s.status === 'available' || s.status === 'downloading' || s.status === 'installing';
+  if ($('updateSettingsNowBtn')) {
+    $('updateSettingsNowBtn').classList.toggle('hidden', !showSettingsNow);
+    $('updateSettingsNowBtn').disabled = busy;
+    $('updateSettingsNowBtn').textContent = s.status === 'downloading'
+      ? `Downloading… ${s.progress == null ? 0 : s.progress}%`
+      : s.status === 'installing' ? 'Opening installer…'
+      : portable ? 'Update now (opens release page)' : 'Update now';
+  }
+  const banner = $('updateBanner');
+  if (banner) {
+    const dismissed = latest && updateBannerDismissedFor === latest &&
+      s.status === 'available';
+    banner.classList.toggle('hidden', !showSettingsNow || dismissed);
+    if ($('updateBannerTitle')) {
+      $('updateBannerTitle').textContent = s.status === 'downloading'
+        ? `Downloading Glide v${latest}… ${s.progress == null ? 0 : s.progress}%`
+        : s.status === 'installing' ? `Installing Glide v${latest}…`
+        : `Update available — Glide v${latest} (you have v${cur})`;
+    }
+    if ($('updateBannerNote')) $('updateBannerNote').textContent = note;
+    if ($('updateNowBtn')) {
+      $('updateNowBtn').disabled = busy;
+      $('updateNowBtn').textContent = s.status === 'downloading'
+        ? `Downloading… ${s.progress == null ? 0 : s.progress}%`
+        : s.status === 'installing' ? 'Opening installer…' : 'Update now';
+    }
+    if ($('updateLaterBtn')) $('updateLaterBtn').disabled = busy;
+  }
+}
+async function checkForUpdatesManual() {
+  if (!window.glideAPI.updateCheck) {
+    if ($('updateStatusNote')) $('updateStatusNote').textContent =
+      'Update check failed: update checking is available in the desktop app.';
+    return null;
+  }
+  renderUpdateState(Object.assign({}, updateUiState || {}, { status: 'checking', stage: 'check', error: null }));
+  const s = await window.glideAPI.updateCheck().catch((e) => ({
+    status: 'error', stage: 'check',
+    error: `Update check failed: ${e && e.message || e}`,
+    currentVersion: updateUiState && updateUiState.currentVersion,
+    installKind: updateUiState && updateUiState.installKind,
+  }));
+  renderUpdateState(s);
+  if (s && s.status === 'up-to-date') setStatus(`Glide is up to date (v${s.currentVersion}).`);
+  else if (s && s.status === 'available') setStatus(`Glide v${s.latestVersion} is available — Update now in the banner or Settings.`);
+  else if (s && s.status === 'error') setStatus(s.error);
+  return s;
+}
+async function installUpdateFromUi() {
+  if (!window.glideAPI.updateInstall) return null;
+  const recording = typeof recorder !== 'undefined' && recorder && recorder.state === 'recording';
+  if (recording || state.exporting) {
+    const msg = `Finish the ${recording ? 'recording' : 'export'} before updating — Glide closes to install.`;
+    setStatus(msg);
+    if ($('updateStatusNote')) $('updateStatusNote').textContent = msg;
+    return null;
+  }
+  updateBannerDismissedFor = null; // progress belongs in the banner
+  // Keep the autosave draft current before Glide closes for the installer.
+  try { await autosaveTick(); } catch (_) {}
+  setStatus('Updating Glide…');
+  const res = await window.glideAPI.updateInstall().catch((e) => ({
+    ok: false, stage: 'install', error: `Update install failed: ${e && e.message || e}`,
+  }));
+  if (res && res.state) renderUpdateState(res.state);
+  if (res && res.ok && res.openedReleasePage) {
+    setStatus(`Opened the Glide v${res.latestVersion} release page on GitHub — download the new portable build there.`);
+  } else if (res && res.ok && res.installing) {
+    setStatus(`Glide v${res.latestVersion} installer is opening — Glide will close now. ${UPDATE_SMARTSCREEN_NOTE}`);
+  } else if (res && !res.ok) {
+    setStatus(res.error || `Update ${res.stage || 'install'} failed.`);
+    if ($('updateStatusNote') && res.error) $('updateStatusNote').textContent = res.error;
+  }
+  return res;
+}
+function initUpdateUi() {
+  if ($('updateCheckBtn')) $('updateCheckBtn').addEventListener('click', () => { checkForUpdatesManual(); });
+  if ($('updateNowBtn')) $('updateNowBtn').addEventListener('click', () => { installUpdateFromUi(); });
+  if ($('updateSettingsNowBtn')) $('updateSettingsNowBtn').addEventListener('click', () => { installUpdateFromUi(); });
+  if ($('updateLaterBtn')) $('updateLaterBtn').addEventListener('click', () => {
+    if (updateUiState && updateUiState.latestVersion) {
+      updateBannerDismissedFor = updateUiState.latestVersion;
+      setStatus(`Glide v${updateUiState.latestVersion} update postponed — Update now stays in Settings → Updates.`);
+    }
+    if (updateUiState) renderUpdateState(updateUiState);
+  });
+  if (window.glideAPI.onUpdateState) window.glideAPI.onUpdateState(renderUpdateState);
+  if (window.glideAPI.updateState) {
+    window.glideAPI.updateState().then(renderUpdateState).catch(() => {});
+  }
+}
+
 // ---------- boot ----------
 // Test/debug hook: lets the interaction harness assert real state changes
 // after simulated pointer events (no behaviour change in the app itself).
@@ -7183,6 +7546,8 @@ window.__glide = { state, seek, rebuildMotion, resetTimeline, render, importVide
   addUserTrack, deleteUserTrack, toggleTrackProp, renderTracks, renderAllLanes, sanitizeSnapshot, sanitizeSamples, clipSegAtPlayhead, perfStats, applyPreviewSize,
   effectiveLoopRange, setCaptionPosition, setCamPosition, currentCaptionPosition, currentCamPosition,
   refreshCameraDevices, startCamRecorder, fileUrl,
+  renderUpdateState, checkForUpdatesManual, installUpdateFromUi,
+  get updateUiState() { return updateUiState; },
   get lastCaptionRect() { return lastCaptionRect; }, get lastCamBubble() { return lastCamBubble; },
   get camWarning() { return camWarning; }, get voiceEls() { return voiceEls; }, get musicEl() { return musicEl; } };
 wireAudioPanel(); wireTimelineView(); wirePositionDrag(); wirePositionControls();
@@ -7341,6 +7706,7 @@ if (params.get('shot')) {
   }
   if (params.get('shotSettings')) document.querySelector('[data-rail="settings"]').click();
   if (params.get('shotHelp')) openHelp();
+  if (params.get('shotReport')) openReport();
   if (params.get('shotProject')) $('projectMenu').classList.remove('hidden');
   if (params.get('shotRecord')) { $('recordSheet').classList.remove('hidden'); refreshMicDevices(); }
   if (params.get('shotExportOpts')) document.querySelector('[data-rail="settings"]').click();
@@ -7358,6 +7724,7 @@ refreshCaptionModelStatus();
 savedProjectSignature = currentSignature();
 refreshDirtyUI();
 refreshRecent();
+initUpdateUi();
 checkAutosaveRestore();
 requestAnimationFrame(loop);
 setCursorMode('native');

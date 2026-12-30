@@ -1240,3 +1240,30 @@ main { grid-template-columns: minmax(0, 1fr) 70px 244px; }
 .cap-mini { border: 1px solid rgba(255,255,255,.12); background: rgba(255,255,255,.06); color: rgba(255,255,255,.82); border-radius: 6px; padding: 3px 8px; font: inherit; font-size: 11px; font-weight: 650; cursor: pointer; }
 .cap-mini:hover { background: rgba(255,255,255,.13); color: #fff; }
 .cap-mini.cap-del:hover { background: rgba(239,68,68,.25); }
+
+/* Auto-update banner (below header, never over the preview) */
+.update-banner { flex: none; display: flex; align-items: center; gap: 14px; padding: 9px 18px; background: #17233f; border-bottom: 1px solid rgba(147,197,253,.35); }
+.update-banner-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.update-banner-text strong { font-size: 12.5px; font-weight: 750; }
+.update-banner-text span { font-size: 11px; color: rgba(255,255,255,.62); line-height: 1.45; }
+.update-banner-actions { flex: none; display: flex; gap: 8px; }
+
+/* Report a bug form */
+.report-card { width: 560px; padding: 22px 26px; }
+.report-card .sheet-sub { margin-bottom: 12px; }
+.report-card .sheet-actions { margin-top: 14px; position: sticky; bottom: -22px; background: #16161a; padding: 12px 0 4px; }
+.report-form { display: flex; flex-direction: column; gap: 10px; }
+.report-textarea { resize: vertical; min-height: 50px; font: inherit; line-height: 1.5; }
+.report-system-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 14px; }
+.report-sys-row { display: flex; gap: 6px; align-items: stretch; }
+.report-sys-row .text-input { flex: 1; min-width: 0; }
+.report-sys-clear { flex: none; width: 32px; border: 1px solid rgba(255,255,255,.12); background: #202025; color: rgba(255,255,255,.65); border-radius: 8px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
+.report-sys-clear:hover { color: #fff; border-color: rgba(255,255,255,.3); }
+.report-backend-note { border: 1px solid rgba(245,158,11,.45); background: rgba(245,158,11,.1); color: #fcd34d; border-radius: 10px; padding: 10px 12px; font-size: 12px; line-height: 1.55; margin-bottom: 14px; }
+.report-status { font-size: 12px; line-height: 1.55; color: rgba(255,255,255,.65); min-height: 18px; }
+.report-status.ok { color: #4ade80; }
+.report-status.err { color: #f87171; }
+.report-actions { align-items: center; }
+.report-actions .spacer { flex: 1; }
+.report-field-error { border-color: #ef4444 !important; }
+@media (max-width: 640px) { .report-system-grid { grid-template-columns: 1fr; } }

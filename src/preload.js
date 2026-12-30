@@ -41,6 +41,8 @@ contextBridge.exposeInMainWorld('glideAPI', {
   autosaveRead: () => ipcRenderer.invoke('glide:autosave-read'),
   autosaveClear: () => ipcRenderer.invoke('glide:autosave-clear'),
   confirmDialog: (opts) => ipcRenderer.invoke('glide:confirm', opts),
+  reportContext: () => ipcRenderer.invoke('glide:report-context'),
+  reportSubmit: (report) => ipcRenderer.invoke('glide:report-submit', report),
   modelEnsure: (modelId, variant) => ipcRenderer.invoke('glide:model-ensure', { modelId, variant }),
   modelStatus: (modelId) => ipcRenderer.invoke('glide:model-status', modelId ? { modelId } : null),
   modelDelete: (modelId) => ipcRenderer.invoke('glide:model-delete', { modelId }),
@@ -48,4 +50,8 @@ contextBridge.exposeInMainWorld('glideAPI', {
   exportsDir: () => ipcRenderer.invoke('glide:exports-dir'),
   onOpenProjectPath: (cb) => ipcRenderer.on('glide:open-project-path', (_e, p) => cb(p)),
   onModelProgress: (cb) => ipcRenderer.on('glide:model-progress', (_e, p) => cb(p)),
+  updateState: () => ipcRenderer.invoke('glide:update-state'),
+  updateCheck: () => ipcRenderer.invoke('glide:update-check'),
+  updateInstall: () => ipcRenderer.invoke('glide:update-install'),
+  onUpdateState: (cb) => ipcRenderer.on('glide:update-state-changed', (_e, s) => cb(s)),
 });

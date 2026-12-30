@@ -1,0 +1,68 @@
+rules_version = '2';
+
+// Glide in-app bug reports: create-only drop box.
+//
+// The desktop app writes to glide_reports over the Firestore REST API
+// with the project's Web API key (src/report-config.js). That key is a
+// public identifier, so these rules are the actual protection:
+//   - anyone may CREATE one well-formed report document,
+//   - nobody may read, update, or delete reports through the API
+//     (read them in the Firebase console, which uses your Google login),
+//   - every other collection/path is denied outright.
+//
+// Field caps mirror LIMITS in src/report.js — keep them in sync.
+// Setup steps: docs/FIREBASE-REPORTS.md.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isText(value, minSize, maxSize) {
+      return value is string
+        && value.size() >= minSize
+        && value.size() <= maxSize;
+    }
+
+    // Optional field: absent is fine; present must be non-empty text
+    // within its cap (the app omits fields the user cleared).
+    function optionalText(data, field, maxSize) {
+      return !(field in data) || isText(data[field], 1, maxSize);
+    }
+
+    function validReport(data) {
+      return data.keys().hasOnly([
+               'title', 'description', 'steps', 'contact',
+               'appVersion', 'windowsVersion', 'gpu', 'ram',
+               'source', 'schemaVersion', 'createdAt'
+             ])
+        && data.keys().hasAll([
+             'title', 'description', 'steps',
+             'source', 'schemaVersion', 'createdAt'
+           ])
+        && isText(data.title, 1, 120)
+        && isText(data.description, 1, 4000)
+        && isText(data.steps, 1, 4000)
+        && optionalText(data, 'contact', 200)
+        && optionalText(data, 'appVersion', 40)
+        && optionalText(data, 'windowsVersion', 120)
+        && optionalText(data, 'gpu', 200)
+        && optionalText(data, 'ram', 60)
+        && data.source == 'glide-desktop'
+        && data.schemaVersion == 1
+        && data.createdAt is timestamp
+        // Client clock sanity: reject backdated/far-future spam stamps,
+        // tolerate normal clock skew.
+        && data.createdAt > request.time - duration.value(7, 'd')
+        && data.createdAt < request.time + duration.value(1, 'd');
+    }
+
+    match /glide_reports/{reportId} {
+      allow create: if validReport(request.resource.data);
+      allow read, update, delete: if false;
+    }
+
+    // Everything else: no access at all.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

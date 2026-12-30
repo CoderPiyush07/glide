@@ -64,6 +64,7 @@
     zoomOut: '<circle cx="11" cy="11" r="6.5"/><path d="m20.5 20.5-4.8-4.8M8.5 11h5"/>',
     fit: '<path d="M8 3H5a2 2 0 0 0-2 2v3M16 3h3a2 2 0 0 1 2 2v3M8 21H5a2 2 0 0 1-2-2v-3M16 21h3a2 2 0 0 0 2-2v-3"/><path d="M3 12h18"/>',
     pencil: '<path d="M5 19.5 6.2 15 16.8 4.4a2.1 2.1 0 0 1 3 3L9.2 18z"/><path d="m14.8 6.4 3 3"/>',
+    bug: '<path d="m8 2 1.9 1.9M14.1 3.9 16 2M9 7.1V5a3 3 0 0 1 6 0v2.1"/><path d="M12 20v-9"/><path d="M6.5 13H4a2 2 0 0 1-2-2v-1.5M20 9.5V11a2 2 0 0 1-2 2h-2.5M6.5 17H4a2 2 0 0 0-2 2v1.5M20 20.5V19a2 2 0 0 0-2-2h-2.5"/><rect x="6.5" y="7" width="11" height="14" rx="5.5"/>',
   };
   function svg(name, size) {
     const body = P[name] || P.frame;

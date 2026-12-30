@@ -7,6 +7,9 @@ const modelStore = require('./model-store');
 const { createDownloader } = require('./model-download');
 const projectMedia = require('./project-media');
 const { glidePathFromArgv } = require('./file-assoc');
+const reportConfig = require('./report-config');
+const bugReport = require('./report');
+const updateCore = require('./update');
 
 // v0.9 WebGPU Whisper: Chromium ships WebGPU on Windows, but the adapter
 // can be blocklisted on some GPU/driver combos (e.g. GTX 1650). The unsafe
@@ -239,6 +242,394 @@ function sanitizeOverlayState(state) {
   if (Number.isFinite(state.pausedTotal) && state.pausedTotal >= 0) out.pausedTotal = state.pausedTotal;
   return out;
 }
+// ---- auto-update (GitHub releases, CoderPiyush07/glide) ----
+// Launch check: packaged builds only, delayed, silent on failure except
+// the exact stage recorded for Settings. Manual check + Update now come
+// through handleMain IPC; the renderer never supplies a URL or path —
+// main re-validates the asset URL it picked from the API payload, and
+// only that installer is ever downloaded/spawned. Portable builds (no
+// installer marker, exe outside %LOCALAPPDATA%\Programs\Glide) open the
+// release page instead of self-installing. The per-user installer
+// replaces only the app folder: settings/models (userData) and
+// projects/exports (Videos) are untouched.
+const UPDATE_LAUNCH_DELAY_MS = 8000;
+let updateState = {
+  status: 'idle', // idle|checking|up-to-date|available|downloading|installing|error
+  currentVersion: null, latestVersion: null, releaseUrl: null,
+  assetName: null, assetSize: null, installKind: null,
+  stage: null, error: null, progress: null, checkedAt: null,
+};
+let updateRelease = null; // full parsed release incl. asset URL (main-only)
+let updateCheckPromise = null;
+let updateInstallPromise = null;
+function detectInstallKind() {
+  let markerExists = false;
+  try {
+    markerExists = app.isPackaged &&
+      fs.existsSync(path.join(path.dirname(process.execPath), updateCore.INSTALL_MARKER));
+  } catch (_) { markerExists = false; }
+  if (!app.isPackaged) return 'portable';
+  return updateCore.detectInstallKind({
+    exePath: process.execPath,
+    localAppData: process.env.LOCALAPPDATA || '',
+    markerExists,
+  });
+}
+function publicUpdateState() {
+  return Object.assign({}, updateState, {
+    currentVersion: updateState.currentVersion || app.getVersion(),
+    installKind: updateState.installKind || detectInstallKind(),
+    packaged: app.isPackaged,
+  });
+}
+function setUpdateState(patch) {
+  updateState = Object.assign({}, updateState, patch);
+  const view = publicUpdateState();
+  if (win && !win.isDestroyed()) {
+    try { win.webContents.send('glide:update-state-changed', view); } catch (_) {}
+  }
+  return view;
+}
+async function fetchLatestRelease() {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 20000);
+  let res;
+  try {
+    res = await net.fetch(updateCore.UPDATE_API_URL, {
+      headers: {
+        Accept: 'application/vnd.github+json',
+        'User-Agent': `Glide/${app.getVersion()}`,
+        'X-GitHub-Api-Version': '2022-11-28',
+      },
+      redirect: 'follow',
+      signal: ctrl.signal,
+    });
+  } catch (e) {
+    throw updateCore.updateError('check',
+      `could not reach GitHub to check for updates (${plainText(e && e.message, 160) || 'network error'})`);
+  } finally { clearTimeout(timer); }
+  if (!res.ok) {
+    throw updateCore.updateError('check',
+      res.status === 404
+        ? 'GitHub has no published Glide release yet (HTTP 404).'
+        : `GitHub update check failed (HTTP ${res.status}).`);
+  }
+  let text;
+  try { text = await res.text(); }
+  catch (e) {
+    throw updateCore.updateError('check',
+      `could not read GitHub's update response (${plainText(e && e.message, 160) || 'read error'})`);
+  }
+  if (text.length > 1024 * 1024) {
+    throw updateCore.updateError('check', "GitHub's update response was unexpectedly large.");
+  }
+  let payload;
+  try { payload = JSON.parse(text); }
+  catch (_) { throw updateCore.updateError('check', "GitHub's update response was not valid JSON."); }
+  return updateCore.parseRelease(payload, app.getVersion());
+}
+// manual=false is the launch check: failures stay silent (no banner, no
+// dialog) but the exact stage + message land in Settings via state.
+function checkForUpdates(manual) {
+  if (updateInstallPromise) return Promise.resolve(publicUpdateState());
+  if (updateCheckPromise) return updateCheckPromise;
+  updateCheckPromise = (async () => {
+    setUpdateState({ status: 'checking', stage: 'check', error: null, progress: null,
+      currentVersion: app.getVersion(), installKind: detectInstallKind() });
+    try {
+      const release = await fetchLatestRelease();
+      updateRelease = release;
+      if (release.updateAvailable) {
+        const missingAsset = !release.asset && detectInstallKind() === 'installed';
+        setUpdateState({ status: 'available', latestVersion: release.latestVersion,
+          releaseUrl: release.releaseUrl,
+          assetName: release.asset ? release.asset.name : null,
+          assetSize: release.asset ? release.asset.size : null,
+          stage: missingAsset ? 'check' : null,
+          error: missingAsset
+            ? `Update check: Glide v${release.latestVersion} is out, but its GitHub release has no Glide-Setup installer asset to download.`
+            : null,
+          checkedAt: Date.now() });
+      } else {
+        setUpdateState({ status: 'up-to-date',
+          latestVersion: release.latestVersion || app.getVersion(),
+          releaseUrl: release.releaseUrl, assetName: null, assetSize: null,
+          stage: null, error: null, checkedAt: Date.now() });
+      }
+    } catch (e) {
+      const stage = (e && e.stage) || 'check';
+      console.error(`[glide] update ${stage} failed:`, (e && e.message) || e);
+      setUpdateState({ status: 'error', stage,
+        error: `Update ${stage} failed: ${plainText(e && e.message, 300) || 'unknown error'}`,
+        checkedAt: Date.now() });
+      if (!manual) { /* silent on launch: Settings shows the stage above */ }
+    } finally { updateCheckPromise = null; }
+    return publicUpdateState();
+  })();
+  return updateCheckPromise;
+}
+// https fallback for the installer download: Chromium net.fetch with
+// redirect:'manual' can hide GitHub's redirect as an opaque response
+// (status 0, no headers — same trap model-download.js documents), so
+// that case retries over https where every hop is visible + validated.
+function httpsInstallerStream(initialUrl) {
+  const https = require('https');
+  return new Promise((resolve, reject) => {
+    const attempt = (url, hops) => {
+      if (!updateCore.isValidAssetRedirectUrl(url)) {
+        reject(updateCore.updateError('download',
+          'blocked installer download redirect to a non-GitHub host.'));
+        return;
+      }
+      const req = https.get(url,
+        { headers: { 'User-Agent': `Glide/${app.getVersion()}` } }, (res) => {
+          if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
+            res.resume();
+            if (hops >= 5) {
+              reject(updateCore.updateError('download',
+                'GitHub redirected the installer download too many times.'));
+              return;
+            }
+            let next;
+            try { next = new URL(res.headers.location, url).toString(); }
+            catch (_) {
+              reject(updateCore.updateError('download',
+                'GitHub sent an invalid installer download redirect.'));
+              return;
+            }
+            attempt(next, hops + 1);
+            return;
+          }
+          resolve({ status: res.statusCode,
+            declared: parseInt(res.headers['content-length'] || '0', 10) || 0,
+            body: res });
+        });
+      req.setTimeout(120000, () => req.destroy(new Error('timed out waiting for GitHub')));
+      req.on('error', (e) => reject(e && e.stage ? e : updateCore.updateError('download',
+        `could not download the installer (${plainText(e && e.message, 160) || 'network error'})`)));
+    };
+    attempt(initialUrl, 0);
+  });
+}
+async function downloadInstaller(release) {
+  const asset = release.asset;
+  if (!asset || !updateCore.isValidReleaseAssetUrl(asset.url, asset.name)) {
+    throw updateCore.updateError('check',
+      `Glide v${release.latestVersion} has no valid Glide-Setup installer asset on GitHub.`);
+  }
+  const dir = path.join(app.getPath('userData'), 'updates');
+  fs.mkdirSync(dir, { recursive: true });
+  const dest = path.join(dir, asset.name);
+  const part = dest + '.part';
+  try { fs.unlinkSync(part); } catch (_) {}
+  // Follow GitHub's redirect manually: every hop must stay on
+  // github.com's asset path or GitHub's signed asset CDN hosts.
+  let url = asset.url;
+  let res = null; // { status, declared, body } body: web or Node stream
+  for (let hop = 0; hop <= 5; hop++) {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 120000);
+    let fetched;
+    try {
+      fetched = await net.fetch(url, {
+        headers: { 'User-Agent': `Glide/${app.getVersion()}` },
+        redirect: 'manual', signal: ctrl.signal,
+      });
+    } catch (e) {
+      throw updateCore.updateError('download',
+        `could not download ${asset.name} (${plainText(e && e.message, 160) || 'network error'})`);
+    } finally { clearTimeout(timer); }
+    if (fetched.status === 0 || fetched.type === 'opaqueredirect') {
+      try { if (fetched.body) await fetched.body.cancel(); } catch (_) {}
+      res = await httpsInstallerStream(asset.url);
+      break;
+    }
+    if (fetched.status >= 300 && fetched.status < 400) {
+      const location = fetched.headers.get('location');
+      try { if (fetched.body) await fetched.body.cancel(); } catch (_) {}
+      if (!location) {
+        throw updateCore.updateError('download',
+          `GitHub redirected the installer download without a destination (HTTP ${fetched.status}).`);
+      }
+      let next;
+      try { next = new URL(location, url).toString(); }
+      catch (_) {
+        throw updateCore.updateError('download', 'GitHub sent an invalid installer download redirect.');
+      }
+      if (!updateCore.isValidAssetRedirectUrl(next)) {
+        throw updateCore.updateError('download',
+          'blocked installer download redirect to a non-GitHub host.');
+      }
+      url = next;
+      continue;
+    }
+    res = { status: fetched.status,
+      declared: parseInt(fetched.headers.get('content-length') || '0', 10) || 0,
+      body: fetched.body };
+    break;
+  }
+  if (!res || res.status < 200 || res.status >= 300 || !res.body) {
+    throw updateCore.updateError('download',
+      `GitHub installer download failed (HTTP ${res ? res.status : 'no response'}).`);
+  }
+  if (res.declared && res.declared !== asset.size) {
+    try { if (res.body.cancel) await res.body.cancel(); } catch (_) {}
+    try { if (res.body.destroy) res.body.destroy(); } catch (_) {}
+    throw updateCore.updateError('download',
+      `installer size mismatch before download (GitHub asset ${asset.size} bytes, server ${res.declared} bytes) — nothing was installed.`);
+  }
+  const out = fs.createWriteStream(part);
+  let outError = null;
+  out.on('error', (e) => { outError = outError || e; });
+  let loaded = 0;
+  let lastPct = -1;
+  let head = Buffer.alloc(0);
+  const reader = typeof res.body.getReader === 'function' ? res.body.getReader() : null;
+  const iterator = !reader && res.body[Symbol.asyncIterator]
+    ? res.body[Symbol.asyncIterator]() : null;
+  if (!reader && !iterator) {
+    out.destroy();
+    throw updateCore.updateError('download', 'GitHub installer download had no readable body.');
+  }
+  const destroyBody = () => {
+    try { if (reader) reader.cancel(); } catch (_) {}
+    try { if (res.body.destroy) res.body.destroy(); } catch (_) {}
+  };
+  try {
+    for (;;) {
+      // Stall watchdog: no bytes for 60s is a named download failure,
+      // never a forever-spinning "Downloading…".
+      let stallTimer = null;
+      const step = await Promise.race([
+        reader ? reader.read() : iterator.next(),
+        new Promise((_, reject) => {
+          stallTimer = setTimeout(() => {
+            destroyBody();
+            reject(updateCore.updateError('download',
+              'installer download stalled (no bytes from GitHub for 60s) — nothing was installed.'));
+          }, 60000);
+        }),
+      ]).finally(() => { if (stallTimer) clearTimeout(stallTimer); });
+      if (step.done) break;
+      const chunk = Buffer.from(step.value);
+      if (head.length < 2) head = Buffer.concat([head, chunk]).subarray(0, 2);
+      loaded += chunk.length;
+      if (loaded > asset.size) {
+        destroyBody();
+        throw updateCore.updateError('download',
+          `installer download exceeded its expected size (${asset.size} bytes) — discarded, nothing was installed.`);
+      }
+      await new Promise((resolve, reject) =>
+        out.write(chunk, (e) => (e || outError ? reject(e || outError) : resolve())));
+      const pct = Math.floor((loaded / asset.size) * 100);
+      if (pct !== lastPct) {
+        lastPct = pct;
+        setUpdateState({ status: 'downloading', stage: 'download', progress: pct, error: null });
+      }
+    }
+    await new Promise((resolve, reject) =>
+      out.end((e) => (e || outError ? reject(e || outError) : resolve())));
+  } catch (e) {
+    out.destroy();
+    await new Promise((r) => { if (out.closed) r(); else out.once('close', r); });
+    try { fs.unlinkSync(part); } catch (_) {}
+    if (e && e.stage) throw e;
+    throw updateCore.updateError('download',
+      `installer download failed (${plainText(e && e.message, 160) || 'write error'}) — nothing was installed.`);
+  }
+  let onDisk = 0;
+  try { onDisk = fs.statSync(part).size; } catch (_) {}
+  if (onDisk !== asset.size || loaded !== asset.size) {
+    try { fs.unlinkSync(part); } catch (_) {}
+    throw updateCore.updateError('download',
+      `installer download incomplete (${onDisk}/${asset.size} bytes) — discarded, nothing was installed.`);
+  }
+  if (head.length < 2 || head[0] !== 0x4d || head[1] !== 0x5a) { // 'MZ'
+    try { fs.unlinkSync(part); } catch (_) {}
+    throw updateCore.updateError('download',
+      'downloaded installer is not a Windows executable — discarded, nothing was installed.');
+  }
+  fs.renameSync(part, dest);
+  return dest;
+}
+function launchInstallerAndQuit(installerPath) {
+  return new Promise((resolve, reject) => {
+    let child;
+    try {
+      // /UPDATE: installer waits for this Glide to exit instead of
+      // prompting to kill it (installer/glide.nsi .onInit).
+      child = spawn(installerPath, ['/UPDATE'], { detached: true, stdio: 'ignore' });
+    } catch (e) {
+      reject(updateCore.updateError('install',
+        `could not launch the installer (${plainText(e && e.message, 160) || 'spawn failed'})`));
+      return;
+    }
+    let settled = false;
+    child.once('error', (e) => {
+      if (settled) return;
+      settled = true;
+      reject(updateCore.updateError('install',
+        `could not launch the installer (${plainText(e && e.message, 160) || 'spawn failed'})`));
+    });
+    child.once('spawn', () => {
+      if (settled) return;
+      settled = true;
+      try { child.unref(); } catch (_) {}
+      resolve(true);
+      // Quit so the installer can replace Glide.exe. Settings, models,
+      // projects and exports live outside the install folder and stay.
+      closeConfirmed = true;
+      busyReason = null;
+      setTimeout(() => app.quit(), 350);
+    });
+  });
+}
+// Update now. Portable: open the validated release page. Installed:
+// download (progress via update-state), verify size, launch + quit.
+// Every failure names its stage: check / download / install.
+function installUpdate() {
+  if (updateInstallPromise) return updateInstallPromise;
+  updateInstallPromise = (async () => {
+    try {
+      if (!updateRelease || !updateRelease.updateAvailable) {
+        await checkForUpdates(true);
+      }
+      const release = updateRelease;
+      if (!release || !release.updateAvailable) {
+        if (updateState.status === 'error') {
+          return { ok: false, stage: updateState.stage || 'check', error: updateState.error,
+            state: publicUpdateState() };
+        }
+        return { ok: false, stage: 'check',
+          error: 'Update check: no newer Glide release is available.',
+          state: publicUpdateState() };
+      }
+      if (detectInstallKind() !== 'installed') {
+        if (!updateCore.isValidReleasePageUrl(release.releaseUrl)) {
+          throw updateCore.updateError('install', 'the GitHub release page URL was not valid.');
+        }
+        setUpdateState({ status: 'available', stage: 'install', error: null, progress: null });
+        await shell.openExternal(release.releaseUrl);
+        return { ok: true, openedReleasePage: true, portable: true,
+          latestVersion: release.latestVersion, state: publicUpdateState() };
+      }
+      setUpdateState({ status: 'downloading', stage: 'download', progress: 0, error: null });
+      const installerPath = await downloadInstaller(release);
+      setUpdateState({ status: 'installing', stage: 'install', progress: 100, error: null });
+      await launchInstallerAndQuit(installerPath);
+      return { ok: true, installing: true, latestVersion: release.latestVersion,
+        state: publicUpdateState() };
+    } catch (e) {
+      const stage = (e && e.stage) || 'install';
+      console.error(`[glide] update ${stage} failed:`, (e && e.message) || e);
+      const message = `Update ${stage} failed: ${plainText(e && e.message, 300) || 'unknown error'}`;
+      setUpdateState({ status: 'error', stage, error: message, progress: null });
+      return { ok: false, stage, error: message, state: publicUpdateState() };
+    } finally { updateInstallPromise = null; }
+  })();
+  return updateInstallPromise;
+}
+
 // save-to exists only for the automated export test: the exact target
 // named on the command line / environment by whoever launched Glide.
 const exportTestArg = process.argv.find((a) => a.startsWith('--export-test='));
@@ -495,7 +886,7 @@ function createWindow() {
   const exportArg = process.argv.find((a) => a.startsWith('--export-test='));
   const query = {};
   if (pendingOpenPath) query.openProject = '1';
-  if (shotArg) { query.shot = '1'; if (process.argv.includes('--shot-zoom')) query.shotZoom = '1'; if (process.argv.includes('--shot-camera')) query.shotCamera = '1'; if (process.argv.includes('--shot-timeline')) query.shotTimeline = '1'; if (process.argv.includes('--shot-drop')) query.shotDrop = '1'; if (process.argv.includes('--shot-captions')) query.shotCaptions = '1'; if (process.argv.includes('--shot-settings')) query.shotSettings = '1'; if (process.argv.includes('--shot-help')) query.shotHelp = '1'; if (process.argv.includes('--shot-project')) query.shotProject = '1'; if (process.argv.includes('--shot-caption-audio')) query.shotCaptionAudio = '1'; if (process.argv.includes('--shot-caption-error')) query.shotCaptionError = '1'; if (process.argv.includes('--shot-record')) query.shotRecord = '1'; if (process.argv.includes('--shot-export-opts')) query.shotExportOpts = '1'; if (process.argv.includes('--shot-export-dialog')) query.shotExportDialog = '1'; if (process.argv.includes('--shot-model-download')) query.shotModelDownload = '1'; if (process.argv.includes('--shot-caption-loading')) query.shotCaptionLoading = '1'; }
+  if (shotArg) { query.shot = '1'; if (process.argv.includes('--shot-zoom')) query.shotZoom = '1'; if (process.argv.includes('--shot-camera')) query.shotCamera = '1'; if (process.argv.includes('--shot-timeline')) query.shotTimeline = '1'; if (process.argv.includes('--shot-drop')) query.shotDrop = '1'; if (process.argv.includes('--shot-captions')) query.shotCaptions = '1'; if (process.argv.includes('--shot-settings')) query.shotSettings = '1'; if (process.argv.includes('--shot-help')) query.shotHelp = '1'; if (process.argv.includes('--shot-project')) query.shotProject = '1'; if (process.argv.includes('--shot-caption-audio')) query.shotCaptionAudio = '1'; if (process.argv.includes('--shot-caption-error')) query.shotCaptionError = '1'; if (process.argv.includes('--shot-record')) query.shotRecord = '1'; if (process.argv.includes('--shot-export-opts')) query.shotExportOpts = '1'; if (process.argv.includes('--shot-export-dialog')) query.shotExportDialog = '1'; if (process.argv.includes('--shot-model-download')) query.shotModelDownload = '1'; if (process.argv.includes('--shot-caption-loading')) query.shotCaptionLoading = '1'; if (process.argv.includes('--shot-report')) query.shotReport = '1'; }
   if (exportArg) { query.exportTest = '1'; query.exportPath = exportTestPath;
     const q = process.argv.find((a) => a.startsWith('--export-quality='));
     const f = process.argv.find((a) => a.startsWith('--export-fps='));
@@ -1169,6 +1560,72 @@ app.whenReady().then(() => {
     try { fs.unlinkSync(autosavePath()); } catch (_) {}
     return { ok: true };
   });
+  // ---- in-app bug reports ----
+  // The ONLY outbound report path, and only on the user's explicit Send
+  // in the form (no telemetry, nothing at startup). Context is fetched
+  // when the form opens so the user sees exactly what would be sent and
+  // can edit/clear each system field; submit re-validates everything
+  // here (renderer is untrusted) and posts from main over HTTPS to
+  // Firestore REST (glide_reports, create-only rules). Config lives in
+  // src/report-config.js; while it is empty/placeholder, context says
+  // configured:false and submit refuses without making any request —
+  // the form then offers copy-report-text instead of a fake success.
+  function reportSystemInfo() {
+    let windowsVersion;
+    if (process.platform === 'win32') {
+      const release = os.release(); // e.g. 10.0.22631
+      const build = parseInt(String(release).split('.')[2], 10);
+      const name = Number.isFinite(build) && build >= 22000 ? 'Windows 11' : 'Windows 10';
+      windowsVersion = Number.isFinite(build)
+        ? `${name} (build ${build}, ${os.arch()})`
+        : `${name} (${release}, ${os.arch()})`;
+    } else {
+      windowsVersion = `${os.type()} ${os.release()} (${os.arch()})`;
+    }
+    const ramGb = Math.round(os.totalmem() / (1024 * 1024 * 1024));
+    return {
+      appVersion: app.getVersion(),
+      windowsVersion,
+      ram: ramGb > 0 ? `${ramGb} GB` : '',
+      // gpu is filled by the renderer (WebGL renderer string) — main has
+      // no reliable GPU name; the field stays editable/removable either way.
+    };
+  }
+  handleMain('glide:report-context', () => {
+    const checked = bugReport.checkConfig(reportConfig);
+    return {
+      configured: checked.configured,
+      missing: checked.missing,
+      invalid: checked.invalid,
+      system: reportSystemInfo(),
+    };
+  });
+  let reportInFlight = false;
+  let lastReportSubmitAt = 0;
+  handleMain('glide:report-submit', async (_e, payload) => {
+    if (reportInFlight) {
+      return { ok: false, code: 'busy',
+        error: 'A report is already being sent — wait for it to finish. Nothing extra was sent.' };
+    }
+    const nowMs = Date.now();
+    if (nowMs - lastReportSubmitAt < 10000) {
+      return { ok: false, code: 'rate-limited',
+        error: 'Please wait a few seconds before sending another report. Nothing was sent.' };
+    }
+    reportInFlight = true;
+    try {
+      const result = await bugReport.submitReport({
+        config: reportConfig,
+        report: payload,
+        fetchImpl: (url, opts) => net.fetch(url, opts),
+      });
+      if (result.ok) lastReportSubmitAt = Date.now();
+      return result;
+    } finally {
+      reportInFlight = false;
+    }
+  });
+
   handleMain('glide:confirm', async (_e, payload) => {
     const { title, message, confirmLabel } = payload || {};
     const res = await dialog.showMessageBox(win, {
@@ -1265,6 +1722,12 @@ app.whenReady().then(() => {
     return promise;
   });
 
+  // Auto-update IPC: no renderer-supplied URL/path/version is accepted;
+  // main owns the release it fetched and validated.
+  handleMain('glide:update-state', () => publicUpdateState());
+  handleMain('glide:update-check', () => checkForUpdates(true));
+  handleMain('glide:update-install', () => installUpdate());
+
   onMain('glide:export-test-done', (_e, info) => {
     if (!exportTestPath) return; // not an export-test launch: ignore
     let line = '';
@@ -1282,6 +1745,14 @@ app.whenReady().then(() => {
   });
 
   createWindow();
+  // Auto-update launch check: packaged builds only, delayed so startup
+  // and first paint never wait on the network, silent on failure (the
+  // exact stage is recorded in Settings). Screenshot/export-test runs
+  // are packaged too — never phone home from those.
+  if (app.isPackaged &&
+      !process.argv.some((a) => a.startsWith('--screenshot=') || a.startsWith('--export-test='))) {
+    setTimeout(() => { checkForUpdates(false).catch(() => {}); }, UPDATE_LAUNCH_DELAY_MS);
+  }
   app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
 });
 
