@@ -13,10 +13,6 @@
   <img src="https://img.shields.io/badge/platform-Windows%2064--bit-blue?style=flat-square" alt="Platform: Windows 64-bit">
 </p>
 
-<p align="center">
-  <img src="docs/assets/editor.jpg" alt="Glide editor with auto-zoom timeline" width="100%">
-</p>
-
 ## Features
 
 - **Auto-zoom + smooth cursor** — native cursor-free capture, spring zoom on clicks, fully editable after
@@ -26,6 +22,10 @@
 - **Annotations** — text, arrows, blur/mosaic privacy masks
 - **Style presets** — Reel 9:16, Tutorial 16:9, Minimal, or save your own look
 - **Export** — 16:9 / 9:16 / 1:1, 720p–source, 24/30/60 fps, MP4 or GIF; projects autosave, `.glide` files open on double-click
+
+<p align="center">
+  <img src="docs/assets/editor.jpg" alt="Glide editor with auto-zoom timeline" width="72%">
+</p>
 
 <table>
   <tr>
