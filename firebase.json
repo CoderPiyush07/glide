@@ -1,1 +1,10 @@
-{"firestore":{"rules":"firestore.rules"}}
+{
+  "firestore": { "rules": "firestore.rules" },
+  "hosting": {
+    "public": "website",
+    "ignore": ["firebase.json", "**/.*", "**/node_modules/**"],
+    "headers": [
+      { "source": "**/*.@(mp4|jpg|png|woff2|ico)", "headers": [{ "key": "Cache-Control", "value": "public, max-age=604800" }] }
+    ]
+  }
+}
