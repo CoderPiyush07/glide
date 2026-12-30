@@ -10,6 +10,7 @@ const { glidePathFromArgv } = require('./file-assoc');
 const reportConfig = require('./report-config');
 const bugReport = require('./report');
 const updateCore = require('./update');
+const updateDownload = require('./update-download');
 
 // v0.9 WebGPU Whisper: Chromium ships WebGPU on Windows, but the adapter
 // can be blocklisted on some GPU/driver combos (e.g. GTX 1650). The unsafe
@@ -368,189 +369,24 @@ function checkForUpdates(manual) {
   })();
   return updateCheckPromise;
 }
-// https fallback for the installer download: Chromium net.fetch with
-// redirect:'manual' can hide GitHub's redirect as an opaque response
-// (status 0, no headers — same trap model-download.js documents), so
-// that case retries over https where every hop is visible + validated.
-function httpsInstallerStream(initialUrl) {
-  const https = require('https');
-  return new Promise((resolve, reject) => {
-    const attempt = (url, hops) => {
-      if (!updateCore.isValidAssetRedirectUrl(url)) {
-        reject(updateCore.updateError('download',
-          'blocked installer download redirect to a non-GitHub host.'));
-        return;
-      }
-      const req = https.get(url,
-        { headers: { 'User-Agent': `Glide/${app.getVersion()}` } }, (res) => {
-          if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
-            res.resume();
-            if (hops >= 5) {
-              reject(updateCore.updateError('download',
-                'GitHub redirected the installer download too many times.'));
-              return;
-            }
-            let next;
-            try { next = new URL(res.headers.location, url).toString(); }
-            catch (_) {
-              reject(updateCore.updateError('download',
-                'GitHub sent an invalid installer download redirect.'));
-              return;
-            }
-            attempt(next, hops + 1);
-            return;
-          }
-          resolve({ status: res.statusCode,
-            declared: parseInt(res.headers['content-length'] || '0', 10) || 0,
-            body: res });
-        });
-      req.setTimeout(120000, () => req.destroy(new Error('timed out waiting for GitHub')));
-      req.on('error', (e) => reject(e && e.stage ? e : updateCore.updateError('download',
-        `could not download the installer (${plainText(e && e.message, 160) || 'network error'})`)));
-    };
-    attempt(initialUrl, 0);
-  });
-}
+// Installer download lives in update-download.js: Electron net.fetch
+// redirect:'manual' rejects "Redirect was cancelled" on GitHub's 302
+// (the v0.17.1 bug), so that case falls back to https with every hop
+// allowlist-validated.
 async function downloadInstaller(release) {
   const asset = release.asset;
   if (!asset || !updateCore.isValidReleaseAssetUrl(asset.url, asset.name)) {
     throw updateCore.updateError('check',
       `Glide v${release.latestVersion} has no valid Glide-Setup installer asset on GitHub.`);
   }
-  const dir = path.join(app.getPath('userData'), 'updates');
-  fs.mkdirSync(dir, { recursive: true });
-  const dest = path.join(dir, asset.name);
-  const part = dest + '.part';
-  try { fs.unlinkSync(part); } catch (_) {}
-  // Follow GitHub's redirect manually: every hop must stay on
-  // github.com's asset path or GitHub's signed asset CDN hosts.
-  let url = asset.url;
-  let res = null; // { status, declared, body } body: web or Node stream
-  for (let hop = 0; hop <= 5; hop++) {
-    const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), 120000);
-    let fetched;
-    try {
-      fetched = await net.fetch(url, {
-        headers: { 'User-Agent': `Glide/${app.getVersion()}` },
-        redirect: 'manual', signal: ctrl.signal,
-      });
-    } catch (e) {
-      throw updateCore.updateError('download',
-        `could not download ${asset.name} (${plainText(e && e.message, 160) || 'network error'})`);
-    } finally { clearTimeout(timer); }
-    if (fetched.status === 0 || fetched.type === 'opaqueredirect') {
-      try { if (fetched.body) await fetched.body.cancel(); } catch (_) {}
-      res = await httpsInstallerStream(asset.url);
-      break;
-    }
-    if (fetched.status >= 300 && fetched.status < 400) {
-      const location = fetched.headers.get('location');
-      try { if (fetched.body) await fetched.body.cancel(); } catch (_) {}
-      if (!location) {
-        throw updateCore.updateError('download',
-          `GitHub redirected the installer download without a destination (HTTP ${fetched.status}).`);
-      }
-      let next;
-      try { next = new URL(location, url).toString(); }
-      catch (_) {
-        throw updateCore.updateError('download', 'GitHub sent an invalid installer download redirect.');
-      }
-      if (!updateCore.isValidAssetRedirectUrl(next)) {
-        throw updateCore.updateError('download',
-          'blocked installer download redirect to a non-GitHub host.');
-      }
-      url = next;
-      continue;
-    }
-    res = { status: fetched.status,
-      declared: parseInt(fetched.headers.get('content-length') || '0', 10) || 0,
-      body: fetched.body };
-    break;
-  }
-  if (!res || res.status < 200 || res.status >= 300 || !res.body) {
-    throw updateCore.updateError('download',
-      `GitHub installer download failed (HTTP ${res ? res.status : 'no response'}).`);
-  }
-  if (res.declared && res.declared !== asset.size) {
-    try { if (res.body.cancel) await res.body.cancel(); } catch (_) {}
-    try { if (res.body.destroy) res.body.destroy(); } catch (_) {}
-    throw updateCore.updateError('download',
-      `installer size mismatch before download (GitHub asset ${asset.size} bytes, server ${res.declared} bytes) — nothing was installed.`);
-  }
-  const out = fs.createWriteStream(part);
-  let outError = null;
-  out.on('error', (e) => { outError = outError || e; });
-  let loaded = 0;
-  let lastPct = -1;
-  let head = Buffer.alloc(0);
-  const reader = typeof res.body.getReader === 'function' ? res.body.getReader() : null;
-  const iterator = !reader && res.body[Symbol.asyncIterator]
-    ? res.body[Symbol.asyncIterator]() : null;
-  if (!reader && !iterator) {
-    out.destroy();
-    throw updateCore.updateError('download', 'GitHub installer download had no readable body.');
-  }
-  const destroyBody = () => {
-    try { if (reader) reader.cancel(); } catch (_) {}
-    try { if (res.body.destroy) res.body.destroy(); } catch (_) {}
-  };
-  try {
-    for (;;) {
-      // Stall watchdog: no bytes for 60s is a named download failure,
-      // never a forever-spinning "Downloading…".
-      let stallTimer = null;
-      const step = await Promise.race([
-        reader ? reader.read() : iterator.next(),
-        new Promise((_, reject) => {
-          stallTimer = setTimeout(() => {
-            destroyBody();
-            reject(updateCore.updateError('download',
-              'installer download stalled (no bytes from GitHub for 60s) — nothing was installed.'));
-          }, 60000);
-        }),
-      ]).finally(() => { if (stallTimer) clearTimeout(stallTimer); });
-      if (step.done) break;
-      const chunk = Buffer.from(step.value);
-      if (head.length < 2) head = Buffer.concat([head, chunk]).subarray(0, 2);
-      loaded += chunk.length;
-      if (loaded > asset.size) {
-        destroyBody();
-        throw updateCore.updateError('download',
-          `installer download exceeded its expected size (${asset.size} bytes) — discarded, nothing was installed.`);
-      }
-      await new Promise((resolve, reject) =>
-        out.write(chunk, (e) => (e || outError ? reject(e || outError) : resolve())));
-      const pct = Math.floor((loaded / asset.size) * 100);
-      if (pct !== lastPct) {
-        lastPct = pct;
-        setUpdateState({ status: 'downloading', stage: 'download', progress: pct, error: null });
-      }
-    }
-    await new Promise((resolve, reject) =>
-      out.end((e) => (e || outError ? reject(e || outError) : resolve())));
-  } catch (e) {
-    out.destroy();
-    await new Promise((r) => { if (out.closed) r(); else out.once('close', r); });
-    try { fs.unlinkSync(part); } catch (_) {}
-    if (e && e.stage) throw e;
-    throw updateCore.updateError('download',
-      `installer download failed (${plainText(e && e.message, 160) || 'write error'}) — nothing was installed.`);
-  }
-  let onDisk = 0;
-  try { onDisk = fs.statSync(part).size; } catch (_) {}
-  if (onDisk !== asset.size || loaded !== asset.size) {
-    try { fs.unlinkSync(part); } catch (_) {}
-    throw updateCore.updateError('download',
-      `installer download incomplete (${onDisk}/${asset.size} bytes) — discarded, nothing was installed.`);
-  }
-  if (head.length < 2 || head[0] !== 0x4d || head[1] !== 0x5a) { // 'MZ'
-    try { fs.unlinkSync(part); } catch (_) {}
-    throw updateCore.updateError('download',
-      'downloaded installer is not a Windows executable — discarded, nothing was installed.');
-  }
-  fs.renameSync(part, dest);
-  return dest;
+  return updateDownload.downloadInstallerAsset({
+    asset,
+    destDir: path.join(app.getPath('userData'), 'updates'),
+    fetchImpl: (url, opts) => net.fetch(url, opts),
+    userAgent: `Glide/${app.getVersion()}`,
+    onProgress: (pct) => setUpdateState(
+      { status: 'downloading', stage: 'download', progress: pct, error: null }),
+  });
 }
 function launchInstallerAndQuit(installerPath) {
   return new Promise((resolve, reject) => {

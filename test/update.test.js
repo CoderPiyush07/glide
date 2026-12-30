@@ -144,8 +144,11 @@ test('wiring: main IPC, launch check, preload, banner/settings, NSIS marker', ()
   assert.match(main, /app\.isPackaged[\s\S]{0,300}checkForUpdates\(false\)/);
   assert.match(main, /UPDATE_LAUNCH_DELAY_MS/);
   assert.match(main, /isValidReleaseAssetUrl\(asset\.url, asset\.name\)/);
-  assert.match(main, /isValidAssetRedirectUrl/);
-  assert.match(main, /onDisk !== asset\.size/);
+  assert.match(main, /updateDownload\.downloadInstallerAsset/);
+  const dl = src('update-download.js');
+  assert.match(dl, /isValidAssetRedirectUrl/);
+  assert.match(dl, /onDisk !== asset\.size/);
+  assert.match(dl, /Redirect was cancelled/);
   assert.match(main, /spawn\(installerPath, \['\/UPDATE'\]/);
   assert.match(main, /shell\.openExternal\(release\.releaseUrl\)/);
   const preload = src('preload.js');
