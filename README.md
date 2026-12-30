@@ -60,7 +60,24 @@ Download the latest build from the [GitHub Releases](https://github.com/CoderPiy
 
 **Updates:** Glide checks this repo's GitHub Releases on launch (and via Settings → Check for updates). Installed copies can download the new `Glide-Setup` installer in-app — settings, projects and caption models are kept; the portable zip opens the release page instead. The installer isn't code-signed yet, so SmartScreen may warn on update too (More info → Run anyway).
 
-Requirements: Windows 10 2004+ or Windows 11, 64-bit. A modest GPU speeds up captions; CPU works too. Uninstalling deletes downloaded caption models and app data by default — your projects and exports in `Videos` are kept unless you tick that box.
+Requirements: Windows 10 2004+ or Windows 11, 64-bit. **Linux — coming soon.** Uninstalling deletes downloaded caption models and app data by default — your projects and exports in `Videos` are kept unless you tick that box.
+
+**Captions and GPU:** accurate captions need a good GPU. Whisper Small/Medium on GPU is where Hinglish accuracy gets good — a **GTX 1650 (4 GB)** runs Small well, an **RTX 3060 / RTX 4060 (8 GB)** or better runs Medium comfortably for best accuracy. CPU works too, but slower and best with Base/Small models.
+
+## Glide vs OpenScreen vs Screen Studio
+
+| | Glide | OpenScreen | Screen Studio |
+|---|---|---|---|
+| Price | Free, open source | Free, open source | Subscription |
+| Platforms | Windows (Linux coming soon) | Windows, macOS, Linux | macOS only |
+| Auto-zoom + smooth cursor | Yes | Yes | Yes |
+| Hinglish captions on-device | Yes, Whisper CPU/GPU | Captions on-device | Yes |
+| Voiceover in pieces + music ducking | Yes | No | No |
+| Reel-first 9:16 presets | Yes | Aspect ratios | Aspect ratios |
+| CLI / MCP / headless rendering | No | Yes | No |
+| Maturity | Young, fast-moving | More mature | Most polished |
+
+Honest version: Screen Studio is the polished original, OpenScreen is the mature free cross-platform option with developer tooling, Glide is the Windows creator-first one — Hinglish, voiceover, ducking and reels are the difference.
 
 ## Shortcuts
 
