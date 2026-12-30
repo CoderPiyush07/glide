@@ -1,8 +1,6 @@
 <p align="center">
-  <img src="docs/assets/logo.png" alt="Glide logo" width="96">
+  <img src="docs/assets/banner.png" alt="Glide — Record. Glide zooms. You just post. Free, open-source screen recorder and editor for Windows creators" width="100%">
 </p>
-
-<h1 align="center">Glide</h1>
 
 <p align="center">
   <strong>A free, open-source Screen Studio alternative for Windows creators.</strong>
@@ -21,8 +19,7 @@ Glide is not a 1:1 clone of anything. It covers the core recording-and-polish fl
 > Glide is a young side project, not a big-company product. You'll probably hit bugs. File them — issues and pull requests are genuinely welcome, and fixes ship fast.
 
 <p align="center">
-  <img src="docs/assets/editor.jpg" alt="Glide editor with auto-zoom timeline" width="49%">
-  <img src="docs/assets/captions.jpg" alt="On-device Hinglish captions in Glide" width="49%">
+  <img src="docs/assets/editor.jpg" alt="Glide editor with auto-zoom timeline" width="100%">
 </p>
 
 ## Core Features
@@ -39,7 +36,15 @@ Glide is not a 1:1 clone of anything. It covers the core recording-and-polish fl
 - Projects autosave as `.glide` files that open on double-click, with full undo/redo.
 
 <p align="center">
-  <img src="docs/assets/voiceover.jpg" alt="Voiceover segments and music ducking in Glide" width="72%">
+  <img src="docs/assets/captions.jpg" alt="On-device Hinglish captions in Glide — caption pill, Hindi/Hinglish language, model and style controls" width="100%">
+  <br>
+  <sub><strong>Captions</strong> — Whisper on your PC, Hinglish included, styled your way</sub>
+</p>
+
+<p align="center">
+  <img src="docs/assets/voiceover.jpg" alt="Voiceover segments and music ducking in Glide — audio panel, ducking controls and timeline lanes" width="100%">
+  <br>
+  <sub><strong>Voiceover</strong> — record in pieces, music ducks under your voice</sub>
 </p>
 
 ## Installation
