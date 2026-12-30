@@ -1,105 +1,192 @@
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="logo/glide-wordmark-dark.png">
-    <img src="logo/glide-wordmark-light.png" alt="glide" width="320">
-  </picture>
+  <img src="docs/assets/banner.png" alt="Glide — Record. Glide zooms. You just post." width="100%">
 </p>
 
-# Glide
+<p align="center">
+  <strong>The free, open-source screen recorder + editor for Windows creators.</strong><br>
+  Record your screen. Glide smooths your cursor, zooms on your clicks, captions your voice — you just post.
+</p>
 
-**Screen Studio-style screen recorder and editor for Windows.**
-Record your screen, and Glide automatically adds smooth cursor motion
-and zooms on your clicks — then edit on a simple timeline and export.
+<p align="center">
+  <a href="https://github.com/CoderPiyush07/glide/releases/latest"><img src="https://img.shields.io/github/v/release/CoderPiyush07/glide?style=for-the-badge&color=7c3aed" alt="Latest release"></a>
+  <a href="https://github.com/CoderPiyush07/glide/releases"><img src="https://img.shields.io/github/downloads/CoderPiyush07/glide/total?style=for-the-badge&color=7c3aed" alt="Downloads"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-yellow?style=for-the-badge" alt="License: MIT"></a>
+  <img src="https://img.shields.io/badge/platform-Windows%2064--bit-blue?style=for-the-badge" alt="Platform: Windows 64-bit">
+</p>
 
-Current version: **v0.16.3**. Free and open source (MIT).
+<p align="center">
+  <a href="https://github.com/CoderPiyush07/glide/releases/latest"><strong>⬇ Download Glide for Windows</strong></a>
+  &nbsp;·&nbsp;
+  <a href="https://github.com/CoderPiyush07/glide/releases">All releases</a>
+  &nbsp;·&nbsp;
+  <a href="#features">Features</a>
+  &nbsp;·&nbsp;
+  <a href="#how-glide-compares">Comparison</a>
+</p>
 
-[![Release](https://img.shields.io/github/v/release/CoderPiyush07/glide)](https://github.com/CoderPiyush07/glide/releases)
-[![Downloads](https://img.shields.io/github/downloads/CoderPiyush07/glide/total)](https://github.com/CoderPiyush07/glide/releases)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
-[![Platform](https://img.shields.io/badge/platform-Windows-blue.svg)](https://github.com/CoderPiyush07/glide/releases)
+<p align="center">
+  <img src="docs/assets/demo.gif" alt="Glide auto-zoom demo" width="800">
+</p>
+
+---
+
+## Why Glide?
+
+Most screen recorders give you a flat, shaky video and hours of editing.
+Glide records **without baking your cursor in**, then redraws it smooth and
+auto-zooms on your clicks — the Screen Studio look, on Windows, free.
+
+Built for creators making reels, tutorials and product demos — especially if
+you talk in **Hinglish**, record voiceovers, and post vertical video.
 
 ## Features
 
-- **Record** a screen or window, with microphone, system audio and an
-  optional camera bubble. Pause/resume while recording.
-- **Automatic polish** — smoothed cursor, auto-zoom on clicks, click
-  highlights and sounds, backgrounds, frames and padding.
-- **Timeline editing** — trim, split, delete and duplicate segments;
-  speed segments; zoom and camera segments you can drag and resize.
-- **Audio tracks** — voiceover recording, background music with
-  volume/fades/loop, per-track mute.
-- **Annotations** — text, arrows and blur/mosaic privacy masks.
-- **Style presets** — save a whole look (background, frame, cursor,
-  captions, format, zoom) and apply it in one click.
-- **On-device captions** — Whisper speech-to-text runs locally
-  (CPU or GPU/WebGPU). Editable caption lines, burned into export.
-- **Projects** — save/open `.glide` project files, autosave and
-  recent projects. Double-clicking a `.glide` file opens it in Glide
-  (installer build).
-- **Export** — MP4 (H.264, WebM fallback) or GIF, in 16:9, 9:16 or
-  1:1, up to source resolution / 60 fps. Exports land in
-  `Videos\Glide Exports`.
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <h3>🎬 Record, already polished</h3>
+      <ul>
+        <li>Native cursor-free capture (DXGI) — one smooth redrawn cursor, never two</li>
+        <li>Auto-zoom on clicks with spring motion, fully editable after</li>
+        <li>Pause/resume, countdown, recording overlay that never appears in your video</li>
+        <li>Mic, system audio, optional webcam bubble</li>
+      </ul>
+    </td>
+    <td width="50%" valign="top">
+      <h3>💬 Hinglish captions, on-device</h3>
+      <ul>
+        <li>Whisper speech-to-text runs locally — CPU or GPU (WebGPU)</li>
+        <li>Hindi/Hinglish + English, custom vocabulary for names &amp; brands</li>
+        <li>Word-level timing, styled pills, drag captions anywhere</li>
+        <li>Transcribes your voiceover too, not just clip audio</li>
+      </ul>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <h3>🎙️ Voiceover + music</h3>
+      <ul>
+        <li>Multiple voiceover segments — fix one line, keep the rest</li>
+        <li>Background music with fades, loop and <strong>auto-ducking</strong> under your voice</li>
+        <li>Per-track volume/mute, waveform lanes</li>
+      </ul>
+    </td>
+    <td width="50%" valign="top">
+      <h3>✂️ A real timeline</h3>
+      <ul>
+        <li>Split, duplicate, delete, reorder clip segments</li>
+        <li>Zoom / speed / camera / annotation blocks — drag, resize, snap</li>
+        <li>Add your own tracks, loop playback, frame stepping, shortcuts</li>
+        <li>Annotations: text, arrows, blur/mosaic privacy masks</li>
+      </ul>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <h3>🎨 Looks in one click</h3>
+      <ul>
+        <li>Wallpapers, gradients, padding, radius, blur, shadow</li>
+        <li>Style presets — Reel 9:16, Tutorial 16:9, Minimal — save your own</li>
+        <li>Cursor styles, auto-hide, click sounds, motion trail</li>
+      </ul>
+    </td>
+    <td width="50%" valign="top">
+      <h3>📤 Export anywhere</h3>
+      <ul>
+        <li>16:9, 9:16 and 1:1 — reels first-class, not an afterthought</li>
+        <li>720p / 1080p / source, 24/30/60 fps, MP4 or GIF</li>
+        <li>Projects autosave; <code>.glide</code> files open on double-click</li>
+      </ul>
+    </td>
+  </tr>
+</table>
 
-## Install (Windows)
+## Screenshots
 
-Download from the [GitHub Releases page](https://github.com/CoderPiyush07/glide/releases):
+<p align="center">
+  <img src="docs/assets/editor.jpg" alt="Glide editor with auto-zoom timeline" width="100%">
+</p>
 
-- **Recommended: `Glide-Setup-0.16.3.exe`** — per-user install to
-  `%LOCALAPPDATA%\Programs\Glide`, no admin prompt. Registers the
-  `.glide` project file icon and double-click opening. Uninstall from
-  Windows Settings → Apps: downloaded caption models and app
-  data/cache are deleted by default (untick the box, or pass
-  `/KEEPMODELS` to a silent uninstall, to keep them); your projects
-  and exports in `Videos` are kept unless you explicitly tick that
-  box (or pass `/DELETEPROJECTS`).
-- **Portable: `Glide-Windows.zip`** — unzip anywhere and run
-  `Glide-win32-x64\Glide.exe`. No file association in portable mode.
+<table>
+  <tr>
+    <td width="50%"><img src="docs/assets/captions.jpg" alt="Styled on-device captions"><br><sub><strong>Captions</strong> — styled, timed, on-device</sub></td>
+    <td width="50%"><img src="docs/assets/voiceover.jpg" alt="Multiple voiceover segments"><br><sub><strong>Voiceover</strong> — segments you can redo one by one</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/assets/annotations.jpg" alt="Text, arrow and blur annotations"><br><sub><strong>Annotations</strong> — text, arrows, privacy blur</sub></td>
+    <td width="50%"><img src="docs/assets/presets.jpg" alt="Style presets"><br><sub><strong>Presets</strong> — your whole look, one click</sub></td>
+  </tr>
+</table>
 
-> **Unsigned build:** Glide does not have a code-signing certificate
-> yet, so Windows SmartScreen warns on first run. Click
-> **More info → Run anyway**. Only download Glide from the official
-> release page, and check the SHA-256 published with the release if
-> you want to verify your download.
+## Download &amp; install (Windows)
 
-## Captions, models and privacy
+Grab the latest build from **[GitHub Releases](https://github.com/CoderPiyush07/glide/releases/latest)**:
 
-- Glide works **offline**. Recording, editing and export never upload
-  your screen, audio or projects anywhere. There is no account and no
-  telemetry.
-- The only network use is the optional caption model download: the
-  first time you generate captions, Glide downloads the Whisper model
-  you picked (Tiny ~42 MB, Base ~80 MB, Small ~252 MB, Medium
-  ~740 MB on CPU) from Hugging Face (`Xenova/whisper-*`) and caches it
-  locally. After that, caption generation is fully on-device.
-- Caption accuracy depends on the model and your audio; larger models
-  are more accurate and slower. Review captions before publishing.
+| Download | What it is |
+|---|---|
+| **`Glide-Setup-<version>.exe`** ⭐ | Recommended. Per-user install, no admin prompt, Start Menu shortcut, `.glide` file icon + double-click opening |
+| **`Glide-Portable-<version>.zip`** | Unzip anywhere, run `Glide.exe`. No install, no file association |
 
-## Project files
+> **Unsigned build:** Glide doesn't have a code-signing certificate yet, so
+> Windows SmartScreen warns on first run. Click **More info → Run anyway**.
+> Only download Glide from this repo's releases, and check the SHA-256
+> published with each release if you want to verify your download.
 
-A `.glide` file is a JSON project (timeline, segments, styles,
-captions, presets) referencing its media. Projects default to
-`Videos\Glide Projects`. Keep a project's media with it when moving
-projects between PCs.
+Uninstalling from Windows Settings → Apps deletes downloaded caption models
+and app data/cache by default. Your projects and exports in `Videos` are
+kept unless you explicitly tick that box.
+
+## Privacy
+
+- **Offline by default.** Recording, editing and export never upload your
+  screen, audio or projects anywhere. No account, no telemetry.
+- The only network use is the optional caption model: the first time you
+  generate captions, Glide downloads the Whisper model you picked
+  (Tiny ~42 MB · Base ~80 MB · Small ~252 MB · Medium ~740 MB on CPU)
+  from Hugging Face and caches it locally. After that, captions are
+  fully on-device.
+- Caption accuracy depends on the model and your audio — larger models are
+  more accurate and slower. Review captions before publishing.
+
+## How Glide compares
+
+Honest table — Glide is new and Windows-only, and it doesn't try to be
+everything:
+
+|  | **Glide** | Screen Studio | OpenScreen |
+|---|---|---|---|
+| Platform | Windows | macOS only | Windows / macOS / Linux |
+| Price | Free, open source (MIT) | Paid subscription | Free, open source |
+| Auto-zoom + smooth cursor | ✅ | ✅ | ✅ |
+| Built for | Creators: reels, tutorials, voiceover | Product demos | Product demos + AI agents |
+| Hinglish captions | ✅ on-device Whisper | — | Captions, not Hinglish-tuned |
+| Voiceover segments + music ducking | ✅ | — | — |
+| Vertical 9:16 presets | ✅ | ✅ | ✅ |
+| CLI / MCP agent automation | — | — | ✅ |
+| Maturity | 🌱 New — expect rough edges | Mature | More mature |
+
+If you need agent automation or macOS/Linux, OpenScreen is great.
+If you're a Windows creator posting reels and tutorials with voiceover and
+Hinglish captions, that's exactly who Glide is for.
 
 ## Limitations
 
-- **Windows only** (64-bit). The native capture helper and installer
-  are Windows-specific; there is no macOS/Linux build.
-- **Export renders in real time** — a 2-minute video takes about
-  2 minutes to export (speed segments shorten this).
+- **Windows only** (64-bit) for now.
+- **Export renders in real time** — a 2-minute video takes about 2 minutes
+  to export (speed segments shorten this).
 - Unsigned installer (SmartScreen warning, above).
-- Caption models are large downloads and Medium needs substantial
-  RAM/VRAM.
+- Caption models are large downloads; Medium needs substantial RAM/VRAM
+  and is best on GPU.
 
 ## Development
 
 Requires Node.js and npm. From a clone:
 
 ```sh
-npm ci            # install exact locked dependencies
-npm start         # run Glide (Electron)
-npm test          # unit tests (node --test test/*.test.js)
-npm run test:interactions   # Electron interaction harness
+npm ci                        # install exact locked dependencies
+npm start                     # run Glide (Electron)
+npm test                      # unit tests
+npm run test:interactions     # Electron interaction harness
 ```
 
 Packaging (Windows x64):
@@ -109,58 +196,29 @@ npm run package:win   # dist/Glide-win32-x64 via @electron/packager
 npm run dist:win      # release/Glide-Setup-<version>.exe (NSIS)
 ```
 
-`dist:win` uses a system `makensis` if available; otherwise
-`installer/build-installer.sh` downloads the pinned Debian NSIS
-packages over HTTPS and verifies their SHA-256 checksums first.
-The native capture helper (`native/glide-capture.exe`) is rebuilt
-from `native/glide-capture.cpp` with `native/build.sh`
-(cross-compiled from Linux via the Python `ziglang` package — note it
-is currently unpinned; see `THIRD_PARTY_NOTICES.md`).
+Note on repo size: `src/vendor/` contains the vendored Transformers.js
+bundle and ONNX Runtime Web WASM (~28 MB), tracked on purpose so a fresh
+clone can run captions offline. See [`docs/RELEASING.md`](docs/RELEASING.md)
+for the release checklist.
 
-Note on repo size: `src/vendor/` contains the vendored
-Transformers.js bundle and ONNX Runtime Web WASM (~28 MB). It is
-tracked on purpose so a fresh clone can run captions offline; if it
-ever moves, it should move to Git LFS, not `.gitignore`.
+## Contributing
 
-## Security
+Issues and pull requests are welcome — check the
+[good first issues](https://github.com/CoderPiyush07/glide/labels/good%20first%20issue)
+if you're new here. See [`CONTRIBUTING.md`](CONTRIBUTING.md) to get started.
 
-Found a security issue? Please report it privately via GitHub's
-private vulnerability reporting on this repository (Security tab →
-"Report a vulnerability") instead of opening a public issue. Please
-don't include personal recordings or project files in reports.
+Found a security issue? Please report it privately via GitHub's private
+vulnerability reporting (Security tab → "Report a vulnerability") instead
+of opening a public issue. See [`SECURITY.md`](SECURITY.md).
 
 ## License
 
-MIT — see [`LICENSE`](LICENSE). Third-party components (Electron,
-Chromium, koffi, Transformers.js, ONNX Runtime, Whisper models,
-fonts, icons, NSIS, Zig) are listed in
-[`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
+MIT — see [`LICENSE`](LICENSE). Third-party components (Electron, Chromium,
+koffi, Transformers.js, ONNX Runtime, Whisper models, fonts, icons, NSIS,
+Zig) are listed in [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
 
-## v0.16.3 — caption timing fix + uninstall removes models
+---
 
-- Captions were showing 2–3s early: Whisper's segment timestamp
-  tokens ignore leading silence (speech at 5.3s produced a caption
-  starting at 0 in our fixture). Glide now uses word-level
-  timestamps and groups words into caption lines (pause/42-char/4.5s
-  breaks, 120ms lead-in); the same fixture now starts at 5.52s.
-  A **Caption timing offset** slider (−2s…+2s) in the Captions panel
-  fine-tunes preview/export together.
-- Uninstalling now deletes downloaded Whisper models and app
-  data/cache by default (checkbox on the uninstall page; silent
-  `/S` does the same, `/KEEPMODELS` keeps them). Projects/exports in
-  `Videos` are only deleted if that box is explicitly ticked
-  (`/DELETEPROJECTS` silent).
-
-## v0.16.2 — GPU caption model download fix
-
-- GPU captions on cards without shader-f16 (e.g. GTX 1650) need the
-  fp32+q4 Whisper variant (~590 MB for Small), which downloads once.
-  Failures during that download were misreported as "model download
-  cancelled" even when the user never cancelled. The downloader now
-  names the exact file and reason (blocked redirect host, HTTP status,
-  stall, network error), reports "cancelled" only on a real user
-  cancel, handles opaque redirects via an https fallback, resumes
-  partial files exactly (including already-complete partials), and no
-  longer crashes the main process when a download is cancelled
-  mid-write. Security allowlists, size caps and hash verification from
-  v0.16.1 are unchanged.
+<p align="center">
+  <sub>Built by <a href="https://github.com/CoderPiyush07">@CoderPiyush07</a> · Record. Glide zooms. You just post.</sub>
+</p>
