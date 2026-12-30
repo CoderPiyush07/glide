@@ -1025,7 +1025,7 @@ function renderClipBlocks() {
             b.style.width = Math.max(8, origW + grow) + 'px';
           }
           showDragTip($('timeline'), mv.clientX,
-            `Segment ${i + 1} source ${fmtTime(e.seg.sourceStart)}–${fmtTime(e.seg.sourceEnd)}`, tipCache);
+            `Segment ${i + 1} source ${fmtTime(e.seg.sourceStart)}–${fmtTime(e.seg.sourceEnd)} · ${((e.seg.sourceEnd - e.seg.sourceStart) / 1000).toFixed(1)}s`, tipCache);
           renderClipBlocksLight(e, b);
         } else {
           // Body drag = reorder (standard NLE). Ghost follows pointer;
