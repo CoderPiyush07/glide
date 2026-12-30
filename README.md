@@ -36,13 +36,13 @@ Glide is not a 1:1 clone of anything. It covers the core recording-and-polish fl
 - Projects autosave as `.glide` files that open on double-click, with full undo/redo.
 
 <p align="center">
-  <img src="docs/assets/captions.jpg" alt="On-device Hinglish captions in Glide — caption pill, Hindi/Hinglish language, model and style controls" width="100%">
+  <img src="docs/assets/captions.jpg?v=full1" alt="On-device Hinglish captions in Glide — caption pill, Hindi/Hinglish language, model and style controls" width="100%">
   <br>
   <sub><strong>Captions</strong> — Whisper on your PC, Hinglish included, styled your way</sub>
 </p>
 
 <p align="center">
-  <img src="docs/assets/voiceover.jpg" alt="Voiceover segments and music ducking in Glide — audio panel, ducking controls and timeline lanes" width="100%">
+  <img src="docs/assets/voiceover.jpg?v=full1" alt="Voiceover segments and music ducking in Glide — audio panel, ducking controls and timeline lanes" width="100%">
   <br>
   <sub><strong>Voiceover</strong> — record in pieces, music ducks under your voice</sub>
 </p>
