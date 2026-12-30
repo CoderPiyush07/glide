@@ -30,16 +30,13 @@
 <table>
   <tr>
     <td align="center" width="33%">
-      <img src="docs/assets/captions.jpg" alt="On-device Hinglish captions" width="100%"><br>
-      <sub><strong>Captions</strong> — Whisper on your PC, Hinglish included</sub>
+      <img src="docs/assets/card-captions.png" alt="On-device Hinglish captions" width="100%">
     </td>
     <td align="center" width="33%">
-      <img src="docs/assets/voiceover.jpg" alt="Multiple voiceover segments with music ducking" width="100%"><br>
-      <sub><strong>Voiceover</strong> — record in pieces, music ducks under you</sub>
+      <img src="docs/assets/card-voiceover.png" alt="Multiple voiceover segments with music ducking" width="100%">
     </td>
     <td align="center" width="33%">
-      <img src="docs/assets/timeline.jpg" alt="Editable timeline with tracks" width="100%"><br>
-      <sub><strong>Timeline</strong> — split, duplicate, drag, add tracks</sub>
+      <img src="docs/assets/card-timeline.png" alt="Editable timeline with tracks" width="100%">
     </td>
   </tr>
 </table>
