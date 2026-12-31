@@ -5,7 +5,7 @@
 <h3 align="center">A free, open-source Screen Studio alternative<br>for Windows creators.</h3>
 
 <p align="center">
-  <a href="https://coderpiyush07.github.io/glide/"><img src="https://img.shields.io/badge/Website-coderpiyush07.github.io%2Fglide-7c3aed?style=for-the-badge" alt="Website"></a>
+  <a href="https://getglide.gitlab.io/"><img src="https://img.shields.io/badge/Website-getglide.gitlab.io-7c3aed?style=for-the-badge" alt="Website"></a>
   <a href="https://github.com/CoderPiyush07/glide/releases/latest"><img src="https://img.shields.io/badge/Download_for_Windows-Free-111827?style=for-the-badge&logo=windows&logoColor=white" alt="Download for Windows"></a>
 </p>
 
