@@ -13,7 +13,7 @@
 }
 *{box-sizing:border-box}
 html{scroll-behavior:smooth}
-body{margin:0;background:var(--bg);color:var(--text);font-family:var(--sans);
+body{margin:0;overflow-x:clip;background:var(--bg);color:var(--text);font-family:var(--sans);
   font-size:17px;line-height:1.6;-webkit-font-smoothing:antialiased}
 a{color:inherit}
 :focus-visible{outline:2px solid var(--accent);outline-offset:3px;border-radius:2px}
@@ -48,7 +48,13 @@ h2{font-size:clamp(1.55rem,3.5vw,2.35rem);line-height:1.2;letter-spacing:-.04em;
 h3{font-size:1.15rem;margin:1.4rem 0 .5rem;letter-spacing:-.01em}
 p{margin:0}
 
-.hero{padding:clamp(4rem,10vw,7.5rem) 0 clamp(3rem,7vw,5rem);position:relative}
+.hero{padding:clamp(4rem,10vw,7.5rem) 0 clamp(3rem,7vw,5rem);position:relative;isolation:isolate}
+.hero::before{content:"";position:absolute;z-index:-1;pointer-events:none;
+  top:-1.5rem;left:50%;width:min(1440px,100vw);aspect-ratio:2/1;
+  transform:translateX(-50%);opacity:.92;
+  background:url("assets/dotted-world.svg") center top/contain no-repeat;
+  -webkit-mask-image:radial-gradient(ellipse 92% 92% at 50% 38%,#000 58%,transparent 96%);
+  mask-image:radial-gradient(ellipse 92% 92% at 50% 38%,#000 58%,transparent 96%)}
 .hero>*{position:relative}
 .sub{font-size:clamp(1.15rem,2.4vw,1.4rem);color:var(--muted);max-width:38rem}
 .hero-note{font-family:var(--mono);font-size:.85rem;color:var(--muted);margin-top:1.25rem}
@@ -157,6 +163,7 @@ footer nav a{color:var(--muted);text-decoration:none;font-family:var(--mono);fon
 footer nav a:hover{color:var(--text)}
 
 @media (max-width:820px){
+  .hero::before{width:210vw;top:1rem;opacity:.78}
   .features,.steps{grid-template-columns:1fr}
   .ba-grid{grid-template-columns:1fr}
   .topbar{gap:1rem;flex-wrap:wrap}
