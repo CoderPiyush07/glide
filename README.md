@@ -2,13 +2,15 @@
   <img src="docs/assets/banner-purple.png" alt="Glide — Record. Glide zooms. You just post. Free, open-source screen recorder and editor for Windows creators" width="100%">
 </p>
 
+<h3 align="center">A free, open-source Screen Studio alternative<br>for Windows creators.</h3>
+
 <p align="center">
-  <strong>A free, open-source Screen Studio alternative for Windows creators.</strong>
+  <a href="https://coderpiyush07.github.io/glide/"><img src="https://img.shields.io/badge/Website-coderpiyush07.github.io%2Fglide-7c3aed?style=for-the-badge" alt="Website"></a>
+  <a href="https://github.com/CoderPiyush07/glide/releases/latest"><img src="https://img.shields.io/badge/Download_for_Windows-Free-111827?style=for-the-badge&logo=windows&logoColor=white" alt="Download for Windows"></a>
 </p>
 
 <p align="center">
-  <a href="https://coderpiyush07.github.io/glide/"><strong>Website</strong></a> ·
-  <a href="https://github.com/CoderPiyush07/glide/releases/latest"><strong>Download for Windows</strong></a>
+  <sub>Free forever · No watermark · No account · Linux coming soon</sub>
 </p>
 
 Screen Studio is Mac-only and subscription-priced. Glide is built for the other side: Windows creators who record tutorials, product walkthroughs and reels, and want the polished result — smooth cursor, zooms on clicks, captions — without paying monthly for it.
