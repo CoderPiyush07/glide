@@ -419,7 +419,9 @@
       <span class="note">Words Glide should spell your way. Applies on the next Generate.</span>
       <button class="chip wide primary-chip" id="transcribeBtn">Generate captions</button>
       <div class="panel-head sub-head"><span>AI TIGHTEN</span></div>
-      <span class="note">One click cuts long silences and filler words (um, uh) using caption timestamps. Local, instant, preview first.</span>
+      <span class="note">Conservative by default: only silences over 1.5s, 0.5s padding kept around speech, filler words kept. Local, instant, preview first.</span>
+      <div class="slider"><div class="slider-row"><span class="slider-label">Tighten strength</span><span class="slider-val" id="tightenStrengthVal">Balanced</span></div><input type="range" id="tightenStrength" min="0" max="100" step="10" value="50" aria-label="AI Tighten strength"></div>
+      <label class="toggle"><input type="checkbox" id="tightenFillers"> Also cut filler words (um, uh)</label>
       <button class="chip wide" id="tightenBtn">✂ AI Tighten — preview cuts</button>
       <div id="tightenPreview" class="hidden"></div>
       <div id="transcribeProgress" class="hidden">

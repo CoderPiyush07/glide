@@ -40,6 +40,7 @@ fi
   --ignore="^/native/.*\.(cpp|sh)$" \
   --ignore="^/logo-options" --ignore="^/logo/" \
   --ignore="^/installer" --ignore="^/release" --ignore="^/docs" \
+  --ignore="^/website" --ignore="demo-preview.*\.(mp4|jpg)$" --ignore="glide-demo-cover\.jpg$" \
   --ignore="^/\.gitignore$" \
   --ignore="^/node_modules/@koromix/koffi-(linux|darwin|freebsd|openbsd|android)" \
   --ignore="^/node_modules/koffi/doc"
