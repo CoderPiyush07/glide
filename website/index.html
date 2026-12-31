@@ -1,313 +1,105 @@
 <!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Glide — Record. Glide zooms. You just post.</title>
-<meta name="description" content="Glide is a free, open-source screen recorder and editor for Windows creators. Auto-zoom on clicks, Hinglish captions on your PC, voiceover in pieces, music ducking, reel-ready export. No watermark, no account.">
+<meta name="description" content="Glide is a free, open-source screen recorder and editor for Windows creators. Auto-zoom, Hinglish captions, voiceover and reel-ready export — on your PC.">
 <link rel="icon" href="assets/favicon.ico">
-<meta property="og:title" content="Glide — Record. Glide zooms. You just post.">
-<meta property="og:description" content="Free, open-source screen recorder and editor for Windows creators. Hinglish captions, voiceover, music ducking, 9:16 export.">
-<meta property="og:type" content="website">
-<meta property="og:image" content="assets/editor.jpg">
 <style>
-@font-face{font-family:Manrope;src:url(assets/Manrope.woff2) format('woff2');font-weight:400 800;font-display:swap}
-@font-face{font-family:'Plus Jakarta Sans';src:url(assets/PlusJakartaSans.woff2) format('woff2');font-weight:500 800;font-display:swap}
+@font-face{font-family:"Plus Jakarta Sans";src:url("assets/PlusJakartaSans.woff2") format("woff2");font-weight:200 800;font-display:swap}
+@font-face{font-family:"Manrope";src:url("assets/Manrope.woff2") format("woff2");font-weight:200 800;font-display:swap}
 *{margin:0;padding:0;box-sizing:border-box}
-:root{--bg:#07070b;--panel:#0e0e14;--panel2:#12121b;--line:rgba(255,255,255,.08);--text:#f4f4f8;--muted:#a2a2b3;--violet:#7c5cff;--violet2:#a78bfa;--radius:20px}
-html{scroll-behavior:smooth}
-body{background:var(--bg);color:var(--text);font-family:Manrope,system-ui,sans-serif;line-height:1.6;-webkit-font-smoothing:antialiased;overflow-x:hidden}
-::selection{background:var(--violet);color:#fff}
+:root{--bg:#09090b;--panel:#101013;--text:#f5f5f7;--muted:#9b9ba3;--faint:#62626a;--line:rgba(255,255,255,.09);--violet:#8b6cff}
+body{background:var(--bg);color:var(--text);font-family:"Manrope",-apple-system,"Segoe UI",sans-serif;-webkit-font-smoothing:antialiased}
 a{color:inherit;text-decoration:none}
-.wrap{max-width:1120px;margin:0 auto;padding:0 24px}
-h1,h2,h3{font-family:'Plus Jakarta Sans',Manrope,sans-serif;line-height:1.12;letter-spacing:-.02em}
-.glow{position:absolute;border-radius:50%;filter:blur(120px);pointer-events:none}
-/* nav */
-nav{position:fixed;inset:0 0 auto;z-index:50;backdrop-filter:blur(16px);background:rgba(7,7,11,.72);border-bottom:1px solid var(--line)}
-nav .wrap{display:flex;align-items:center;gap:32px;height:64px}
-nav img.wordmark{height:26px;width:auto}
-nav .links{display:flex;gap:28px;margin-left:auto;font-size:14.5px;color:var(--muted);font-weight:600}
-nav .links a:hover{color:#fff}
-.btn{display:inline-flex;align-items:center;gap:9px;background:#fff;color:#0a0a10;font-weight:800;font-size:15px;padding:12px 22px;border-radius:999px;transition:transform .18s,box-shadow .18s;white-space:nowrap}
-.btn:hover{transform:translateY(-1px);box-shadow:0 10px 34px rgba(124,92,255,.35)}
-.btn svg{width:17px;height:17px}
-.btn.ghost{background:rgba(255,255,255,.06);color:#fff;border:1px solid var(--line)}
-.btn.small{padding:9px 18px;font-size:14px}
-@media(max-width:760px){nav .links{display:none}nav .btn{margin-left:auto}}
-/* hero */
-header{position:relative;padding:168px 0 72px;text-align:center}
-header .glow{width:760px;height:460px;background:rgba(124,92,255,.30);top:-180px;left:50%;transform:translateX(-50%)}
-.pill{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--line);background:rgba(255,255,255,.04);border-radius:999px;padding:7px 16px;font-size:13px;font-weight:700;color:var(--muted)}
-.pill .dot{width:7px;height:7px;border-radius:50%;background:var(--violet2)}
-h1{font-size:clamp(44px,7.2vw,84px);font-weight:800;margin:28px auto 20px;max-width:900px}
-h1 .grad{background:linear-gradient(92deg,#c4b5fd,#7c5cff 55%,#e879f9);-webkit-background-clip:text;background-clip:text;color:transparent}
-.sub{font-size:clamp(17px,2.2vw,20px);color:var(--muted);max-width:680px;margin:0 auto 36px}
-.cta{display:flex;gap:14px;justify-content:center;flex-wrap:wrap}
-.cta .btn{padding:15px 30px;font-size:16px}
-.fine{margin-top:18px;font-size:13.5px;color:#77778a;font-weight:600}
-.fine b{color:var(--muted)}
-/* demo */
-.demo{position:relative;margin:64px auto 0;max-width:980px}
-.demo .glow{width:80%;height:70%;background:rgba(124,92,255,.28);top:18%;left:10%}
-.frame{position:relative;border:1px solid rgba(255,255,255,.14);border-radius:18px;overflow:hidden;background:#000;box-shadow:0 40px 100px rgba(0,0,0,.65)}
-.frame video{display:block;width:100%;height:auto}
-.bar{display:flex;align-items:center;gap:7px;padding:11px 16px;background:#101018;border-bottom:1px solid var(--line)}
-.bar i{width:11px;height:11px;border-radius:50%;background:#2a2a38}
-.bar span{margin-left:10px;font-size:12.5px;color:#77778a;font-weight:700;letter-spacing:.04em}
-/* sections */
-section{padding:104px 0;position:relative}
-.eyebrow{font-size:13px;font-weight:800;letter-spacing:.16em;text-transform:uppercase;color:var(--violet2);text-align:center}
-h2{font-size:clamp(32px,4.6vw,50px);font-weight:800;text-align:center;margin:16px auto 16px;max-width:760px}
-.lead{text-align:center;color:var(--muted);font-size:17.5px;max-width:640px;margin:0 auto 56px}
-.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}
-@media(max-width:900px){.grid{grid-template-columns:1fr 1fr}}
-@media(max-width:600px){.grid{grid-template-columns:1fr}}
-.card{background:linear-gradient(180deg,var(--panel2),var(--panel));border:1px solid var(--line);border-radius:var(--radius);padding:30px;transition:border-color .2s,transform .2s}
-.card:hover{border-color:rgba(167,139,250,.4);transform:translateY(-3px)}
-.card .icon{width:44px;height:44px;border-radius:13px;background:rgba(124,92,255,.14);border:1px solid rgba(124,92,255,.3);display:grid;place-items:center;margin-bottom:20px}
-.card .icon svg{width:21px;height:21px;stroke:var(--violet2)}
-.card h3{font-size:19px;margin-bottom:9px}
-.card p{color:var(--muted);font-size:15px}
-.card.wide{grid-column:span 2;padding:0;overflow:hidden;display:grid;grid-template-columns:1fr 1.15fr}
-.card.wide .txt{padding:34px}
-.card.wide img{width:100%;height:100%;object-fit:cover;object-position:left top;display:block;min-height:260px}
-@media(max-width:900px){.card.wide{grid-column:span 2;grid-template-columns:1fr}.card.wide img{min-height:200px}}
-@media(max-width:600px){.card.wide{grid-column:span 1}}
-.caption-line{display:inline-block;font-size:14px;margin-top:18px;background:#000;border:1px solid rgba(255,255,255,.16);border-radius:10px;padding:8px 16px;font-weight:800;font-size:15px}
-.caption-line em{color:var(--violet2);font-style:normal}
-/* comparison */
-.tablewrap{overflow-x:auto;border:1px solid var(--line);border-radius:var(--radius);background:var(--panel)}
-table{width:100%;border-collapse:collapse;min-width:640px;font-size:15px}
-th,td{padding:17px 22px;text-align:left;border-bottom:1px solid var(--line)}
-th{font-family:'Plus Jakarta Sans';font-size:16px}
-td:first-child{color:var(--muted);font-weight:700}
-td.glide{color:#fff;font-weight:700;background:rgba(124,92,255,.07)}
-th.glide{color:var(--violet2);background:rgba(124,92,255,.07)}
-tr:last-child td{border-bottom:none}
-.yes{color:#a78bfa;font-weight:800}.no{color:#5c5c6e}
-.honest{text-align:center;color:var(--muted);max-width:720px;margin:34px auto 0;font-size:16px}
-/* requirements */
-.split{display:grid;grid-template-columns:1fr 1fr;gap:18px}
-@media(max-width:760px){.split{grid-template-columns:1fr}}
-.panel{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:34px}
-.panel h3{font-size:20px;margin-bottom:14px;display:flex;align-items:center;gap:11px}
-.panel h3 svg{width:21px;height:21px;stroke:var(--violet2)}
-.panel p,.panel li{color:var(--muted);font-size:15.5px}
-.panel ul{list-style:none}
-.panel li{padding:7px 0;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;gap:16px}
-.panel li:last-child{border:none}
-.panel li b{color:#fff;text-align:right}
-.soon{display:inline-block;background:rgba(124,92,255,.16);border:1px solid rgba(124,92,255,.4);color:var(--violet2);font-size:12px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;border-radius:999px;padding:4px 12px;vertical-align:2px;margin-left:8px}
-/* privacy */
-.privacy{text-align:center}
-.privacy .big{font-family:'Plus Jakarta Sans';font-size:clamp(26px,3.6vw,38px);font-weight:800;max-width:820px;margin:18px auto;line-height:1.3}
-.privacy p{color:var(--muted);max-width:640px;margin:0 auto;font-size:16.5px}
-/* faq */
-.faq{max-width:780px;margin:0 auto}
-details{border:1px solid var(--line);background:var(--panel);border-radius:16px;padding:22px 26px;margin-bottom:12px}
-summary{cursor:pointer;font-weight:800;font-family:'Plus Jakarta Sans';font-size:16.5px;list-style:none;display:flex;justify-content:space-between;align-items:center;gap:16px}
-summary::-webkit-details-marker{display:none}
-summary::after{content:"+";color:var(--violet2);font-size:22px;font-weight:400;flex:none}
-details[open] summary::after{content:"–"}
-details p{color:var(--muted);margin-top:12px;font-size:15.5px}
-/* final cta + footer */
-.final{text-align:center;padding:110px 0}
-.final img{height:44px;width:auto;margin-bottom:30px}
-footer{border-top:1px solid var(--line);padding:44px 0;color:#77778a;font-size:14px}
-footer .wrap{display:flex;align-items:center;gap:26px;flex-wrap:wrap}
-footer img{height:22px;width:auto;opacity:.9}
-footer .right{margin-left:auto;display:flex;gap:24px;font-weight:700}
-footer a:hover{color:#fff}
-.reveal{opacity:0;transform:translateY(22px);transition:opacity .7s ease,transform .7s ease}
-.reveal.in{opacity:1;transform:none}
-@media(prefers-reduced-motion:reduce){.reveal{opacity:1;transform:none;transition:none}html{scroll-behavior:auto}}
-</style>
-</head>
-<body>
+.wrap{max-width:1240px;margin:0 auto;padding:0 48px}
+nav{display:flex;justify-content:space-between;align-items:center;padding:36px 0;border-bottom:1px solid var(--line)}
+nav img{height:21px;display:block}
+nav .links{display:flex;gap:38px;font-size:14px;color:var(--muted)} nav a:hover{color:var(--text)}
+/* split hero */
+.hero{display:grid;grid-template-columns:minmax(340px,.82fr) 1.18fr;gap:72px;align-items:center;padding:104px 0 120px}
+.eyebrow{display:flex;align-items:center;gap:12px;font-size:12px;letter-spacing:.16em;text-transform:uppercase;color:var(--faint);margin-bottom:38px}
+.eyebrow:before{content:"";width:28px;height:1px;background:var(--violet)}
+h1{font-family:"Plus Jakarta Sans";font-size:clamp(52px,5.2vw,76px);line-height:1.02;font-weight:700;letter-spacing:-.035em}
+h1 .dim{color:var(--faint)}
+.sub{margin-top:34px;max-width:440px;font-size:18px;line-height:1.68;color:var(--muted)}
+.cta{margin-top:44px;display:flex;align-items:center;gap:24px;flex-wrap:wrap}
+.btn{display:inline-flex;gap:9px;align-items:center;background:var(--text);color:#09090b;font-weight:700;font-size:15px;padding:15px 28px;border-radius:999px}
+.btn:hover{opacity:.86}.btn svg{width:16px;height:16px}
+.ghost{font-weight:600;font-size:15px;color:var(--muted)}.ghost:hover{color:var(--text)}
+.meta{margin-top:58px;padding-top:24px;border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(3,1fr);gap:20px;font-size:13px;color:var(--faint);line-height:1.5}
+.meta b{display:block;color:var(--text);font-size:14px;margin-bottom:3px}
+.demo{position:relative}
+.demo:before{content:"";position:absolute;inset:12% -4% -6% 18%;background:radial-gradient(closest-side,rgba(139,108,255,.20),transparent);filter:blur(28px);z-index:0}
+.demo figure{position:relative;z-index:1}
+.demo video{display:block;width:100%;border-radius:16px;border:1px solid var(--line);background:var(--panel)}
+.demo figcaption{display:flex;justify-content:space-between;margin-top:18px;font-size:13px;color:var(--faint)}
+.demo figcaption b{color:var(--muted);font-weight:600}
+/* numbered editorial rows */
+section{padding:104px 0}
+.section-head{display:grid;grid-template-columns:.82fr 1.18fr;gap:72px;margin-bottom:64px;align-items:end}
+.kicker{font-size:12px;letter-spacing:.16em;text-transform:uppercase;color:var(--faint)}
+.section-head h2{font-family:"Plus Jakarta Sans";font-size:clamp(34px,3.6vw,50px);letter-spacing:-.03em;line-height:1.08}
+.rows{border-top:1px solid var(--line)}
+.row{display:grid;grid-template-columns:72px .82fr 1.18fr;gap:32px;padding:38px 0;border-bottom:1px solid var(--line);align-items:baseline}
+.num{font-family:"Plus Jakarta Sans";font-size:14px;color:var(--violet);font-weight:700}
+.row h3{font-family:"Plus Jakarta Sans";font-size:23px;letter-spacing:-.02em}
+.row p{max-width:620px;font-size:16px;line-height:1.68;color:var(--muted)}
+/* compare */
+.compare-grid{display:grid;grid-template-columns:.82fr 1.18fr;gap:72px}
+.compare-copy p{margin-top:24px;max-width:400px;color:var(--muted);line-height:1.68;font-size:16px}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th,td{text-align:left;padding:17px 10px;border-top:1px solid var(--line);color:var(--muted);font-weight:500}
+th{border-top:0;color:var(--text);padding-top:0} td:first-child{color:var(--faint)} td.me{color:var(--text)}
+.closing{display:grid;grid-template-columns:.82fr 1.18fr;gap:72px;align-items:center;border-top:1px solid var(--line)}
+.closing h2{font-family:"Plus Jakarta Sans";font-size:clamp(38px,4vw,58px);line-height:1.05;letter-spacing:-.032em}
+.closing .right{justify-self:end;text-align:left}.note{margin-top:20px;font-size:13px;color:var(--faint)}
+footer{border-top:1px solid var(--line);padding:38px 0 46px;display:flex;justify-content:space-between;align-items:center;gap:24px;flex-wrap:wrap;font-size:13px;color:var(--faint)}
+footer img{height:17px;display:block} footer .links{display:flex;gap:30px}
+@media(max-width:900px){
+ .wrap{padding:0 28px}.hero,.section-head,.compare-grid,.closing{grid-template-columns:1fr;gap:52px}
+ .hero{padding:72px 0 88px}.row{grid-template-columns:48px 1fr}.row p{grid-column:2}
+ .closing .right{justify-self:start}section{padding:80px 0}
+}
+@media(max-width:560px){
+ .wrap{padding:0 22px}nav{padding:26px 0}nav .links{gap:22px}nav .links a:first-child{display:none}
+ h1{font-size:50px}.sub{font-size:17px}.meta{grid-template-columns:1fr 1fr}.meta div:last-child{grid-column:1/-1}
+ .demo figcaption{gap:16px}.row{gap:18px;padding:32px 0}.row h3{font-size:21px}
+ th,td{padding:14px 5px;font-size:13px}footer{justify-content:center;text-align:center}
+}
+</style></head><body><div class="wrap">
+<nav><a href="#" aria-label="Glide"><img src="assets/wordmark.png" alt="glide"></a><div class="links"><a href="#features">Features</a><a href="#compare">Compare</a><a href="https://github.com/CoderPiyush07/glide">GitHub</a></div></nav>
 
-<nav><div class="wrap">
-  <a href="#top" aria-label="Glide home"><img class="wordmark" src="assets/wordmark.png" alt="glide"></a>
-  <div class="links">
-    <a href="#features">Features</a><a href="#compare">Compare</a><a href="#requirements">Requirements</a><a href="#faq">FAQ</a>
-    <a href="https://github.com/CoderPiyush07/glide">GitHub</a>
-  </div>
-  <a class="btn small" href="https://github.com/CoderPiyush07/glide/releases/latest">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0 4.5-4.5M12 15 7.5 10.5M4 20h16"/></svg>
-    Download
-  </a>
-</div></nav>
+<header class="hero">
+ <div>
+  <p class="eyebrow">Windows · Linux soon</p>
+  <h1>Record.<br>Glide zooms.<br><span class="dim">You just post.</span></h1>
+  <p class="sub">A free screen recorder that follows your clicks, captions your Hinglish, and exports ready for the feed.</p>
+  <div class="cta"><a class="btn" href="https://github.com/CoderPiyush07/glide/releases/latest"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 11 5 5 5-5"/><path d="M4 21h16"/></svg>Download for Windows</a><a class="ghost" href="https://github.com/CoderPiyush07/glide">GitHub →</a></div>
+  <div class="meta"><div><b>Free</b>Open source, MIT</div><div><b>Private</b>Runs on your PC</div><div><b>No watermark</b>No account either</div></div>
+ </div>
+ <div class="demo"><figure><video src="assets/demo.mp4" poster="assets/demo-poster.jpg" autoplay muted loop playsinline></video><figcaption><span><b>One take</b> &nbsp;Record → zoom → captions → export</span><span>9 sec</span></figcaption></figure></div>
+</header>
 
-<header id="top"><div class="wrap">
-  <div class="glow"></div>
-  <span class="pill"><span class="dot"></span> Free &amp; open source · Windows · Linux coming soon</span>
-  <h1>Record. Glide zooms.<br><span class="grad">You just post.</span></h1>
-  <p class="sub">The screen recorder built for Windows creators. Smooth cursor, zooms on every click, Hinglish captions on your PC, voiceover in pieces — polished video out, no monthly bill.</p>
-  <div class="cta">
-    <a class="btn" href="https://github.com/CoderPiyush07/glide/releases/latest">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0 4.5-4.5M12 15 7.5 10.5M4 20h16"/></svg>
-      Download for Windows
-    </a>
-    <a class="btn ghost" href="https://github.com/CoderPiyush07/glide">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17 17 7M9 7h8v8"/></svg>
-      View on GitHub
-    </a>
-  </div>
-  <p class="fine"><b>100% free</b> · No watermark · No account · Personal &amp; commercial use</p>
+<section id="features">
+ <div class="section-head"><p class="kicker">What it does</p><h2>Less editing.<br>More posting.</h2></div>
+ <div class="rows">
+  <article class="row"><span class="num">01</span><h3>Auto-zoom</h3><p>Glide records without the real cursor, redraws one smooth cursor, and zooms into every click. Each zoom stays editable on the timeline.</p></article>
+  <article class="row"><span class="num">02</span><h3>Hinglish captions</h3><p>Whisper runs on your PC, CPU or GPU. A GTX 1650 handles Small well; an RTX 3060 or 4060 runs Medium for the best accuracy.</p></article>
+  <article class="row"><span class="num">03</span><h3>Voiceover, in pieces</h3><p>Narrate over the playing video segment by segment. Music ducks under your voice, captions follow, export is reel-ready 9:16.</p></article>
+ </div>
+</section>
 
-  <div class="demo reveal">
-    <div class="glow"></div>
-    <div class="frame">
-      <div class="bar"><i></i><i></i><i></i><span>GLIDE — RECORD TO POST IN ONE FLOW</span></div>
-      <video autoplay muted loop playsinline poster="assets/demo-poster.jpg" aria-label="Glide demo: record, auto-zoom, Hinglish captions, export">
-        <source src="assets/demo.mp4" type="video/mp4">
-      </video>
-    </div>
-  </div>
-</div></header>
-
-<section id="features"><div class="wrap">
-  <p class="eyebrow reveal">Why Glide</p>
-  <h2 class="reveal">Made for creators,<br>not demo decks.</h2>
-  <p class="lead reveal">Screen Studio is Mac-only and subscription-priced. Glide is the other side: Windows-first, creator-first, free forever.</p>
-  <div class="grid">
-    <article class="card wide reveal">
-      <div class="txt">
-        <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M7 12h6M7 15.5h10"/></svg></div>
-        <h3>Hinglish captions, on your PC</h3>
-        <p>Whisper runs fully on-device — CPU or GPU — with word-level timing. Style them, drag them anywhere, burn them into the export. First use downloads the model you pick; after that it's offline.</p>
-        <span class="caption-line">plugin dhundhne me <em>time waste</em> mat karo</span>
-      </div>
-      <img src="assets/captions.jpg" alt="Glide preview with Hinglish caption pill and webcam bubble" loading="lazy">
-    </article>
-    <article class="card reveal">
-      <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3M11 8v6M8 11h6"/></svg></div>
-      <h3>Auto-zoom on clicks</h3>
-      <p>Native capture records without the real cursor and logs your clicks, so Glide redraws one smoothed cursor — never two — and springs into every click. Every zoom is an editable timeline block.</p>
-    </article>
-    <article class="card reveal">
-      <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></div>
-      <h3>Voiceover in pieces</h3>
-      <p>Record narration segment by segment over the playing video. Captions regenerate from your voice, and background music ducks under you automatically.</p>
-    </article>
-    <article class="card reveal">
-      <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4l11-11a2.8 2.8 0 0 0-4-4L4 16v4Z"/><path d="m13.5 6.5 4 4"/></svg></div>
-      <h3>Annotations</h3>
-      <p>Text, arrows, and blur / mosaic masks for hiding private stuff on screen — timed on the timeline, rendered into preview and export alike.</p>
-    </article>
-    <article class="card reveal">
-      <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M3 12h10M3 18h14"/><circle cx="17" cy="12" r="2.4"/></svg></div>
-      <h3>A real timeline</h3>
-      <p>Split, duplicate and delete clip segments. Zoom, speed, camera, annotation, music and voiceover blocks — add your own tracks when you need them.</p>
-    </article>
-    <article class="card wide reveal">
-      <div class="txt">
-        <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="3" width="10" height="18" rx="2.5"/><path d="M11 18h2"/></svg></div>
-        <h3>Reel-ready export</h3>
-        <p>16:9, 9:16 or 1:1 at 720p to source resolution, 24 / 30 / 60 fps, MP4 or GIF. Style presets for Reel, Tutorial and Minimal — or save your own look as the default for every recording.</p>
-      </div>
-      <img src="assets/voiceover.jpg" alt="Glide editor with voiceover segments and music ducking on the timeline" loading="lazy">
-    </article>
-    <article class="card reveal">
-      <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v3m0 12v3M3 12h3m12 0h3M5.6 5.6l2.1 2.1m8.6 8.6 2.1 2.1m0-12.8-2.1 2.1M7.7 16.3l-2.1 2.1"/><circle cx="12" cy="12" r="3.2"/></svg></div>
-      <h3>Projects that just open</h3>
-      <p>Autosave as <b>.glide</b> files that open on double-click, with full undo / redo. Updates arrive in-app from GitHub Releases — settings, projects and models kept.</p>
-    </article>
-  </div>
+<section id="compare"><div class="compare-grid">
+ <div class="compare-copy"><p class="kicker">Comparison</p><h2 style="font-family:'Plus Jakarta Sans';font-size:clamp(34px,3.6vw,50px);letter-spacing:-.03em;line-height:1.08;margin-top:18px">Built for<br>Windows creators.</h2><p>Screen Studio is the polished Mac original. OpenScreen is the mature free option. Glide is the creator-first one.</p></div>
+ <table><tr><th></th><th>Glide</th><th>OpenScreen</th><th>Screen Studio</th></tr>
+ <tr><td>Price</td><td class="me">Free</td><td>Free</td><td>Subscription</td></tr>
+ <tr><td>Platforms</td><td class="me">Windows</td><td>Win · Mac · Linux</td><td>Mac only</td></tr>
+ <tr><td>Auto-zoom</td><td class="me">Yes</td><td>Yes</td><td>Yes</td></tr>
+ <tr><td>Hinglish captions</td><td class="me">On-device</td><td>On-device</td><td>Yes</td></tr>
+ <tr><td>Voiceover + ducking</td><td class="me">Yes</td><td>—</td><td>—</td></tr></table>
 </div></section>
 
-<section id="compare" style="padding-top:20px"><div class="wrap">
-  <p class="eyebrow reveal">Honest comparison</p>
-  <h2 class="reveal">Glide vs OpenScreen<br>vs Screen Studio</h2>
-  <p class="lead reveal">No fake wins. Here's exactly where each one stands.</p>
-  <div class="tablewrap reveal"><table>
-    <tr><th></th><th class="glide">Glide</th><th>OpenScreen</th><th>Screen Studio</th></tr>
-    <tr><td>Price</td><td class="glide">Free, open source</td><td>Free, open source</td><td>Subscription</td></tr>
-    <tr><td>Platforms</td><td class="glide">Windows · Linux coming soon</td><td>Windows, macOS, Linux</td><td>macOS only</td></tr>
-    <tr><td>Auto-zoom + smooth cursor</td><td class="glide"><span class="yes">Yes</span></td><td>Yes</td><td>Yes</td></tr>
-    <tr><td>Hinglish captions on-device</td><td class="glide"><span class="yes">Yes — Whisper CPU/GPU</span></td><td>Captions on-device</td><td>Yes</td></tr>
-    <tr><td>Voiceover in pieces + music ducking</td><td class="glide"><span class="yes">Yes</span></td><td><span class="no">No</span></td><td><span class="no">No</span></td></tr>
-    <tr><td>Reel-first 9:16 presets</td><td class="glide"><span class="yes">Yes</span></td><td>Aspect ratios</td><td>Aspect ratios</td></tr>
-    <tr><td>CLI / MCP / headless rendering</td><td class="glide"><span class="no">No</span></td><td>Yes</td><td><span class="no">No</span></td></tr>
-    <tr><td>Maturity</td><td class="glide">Young, fast-moving</td><td>More mature</td><td>Most polished</td></tr>
-  </table></div>
-  <p class="honest reveal">Screen Studio is the polished original. OpenScreen is the mature free cross-platform option with developer tooling. Glide is the Windows creator-first one — Hinglish, voiceover, ducking and reels are the difference.</p>
-</div></section>
+<section class="closing"><h2>Your next video,<br>without the editing.</h2><div class="right"><a class="btn" href="https://github.com/CoderPiyush07/glide/releases/latest">Download for Windows</a><p class="note">Windows 10 / 11 · Linux coming soon</p></div></section>
 
-<section id="requirements" style="padding-top:20px"><div class="wrap">
-  <p class="eyebrow reveal">Requirements</p>
-  <h2 class="reveal">Runs on the PC<br>you already have.</h2>
-  <p class="lead reveal">Recording and editing are light. Captions are where hardware matters — here's the honest guide.</p>
-  <div class="split">
-    <div class="panel reveal">
-      <h3><svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M2 20h20"/></svg>System</h3>
-      <ul>
-        <li><span>Windows</span><b>10 (2004+) or 11, 64-bit</b></li>
-        <li><span>Linux</span><b>Coming soon<span class="soon">Soon</span></b></li>
-        <li><span>Install</span><b>Per-user, no admin</b></li>
-        <li><span>Account</span><b>None. Ever.</b></li>
-        <li><span>Internet</span><b>Only model + updates</b></li>
-      </ul>
-    </div>
-    <div class="panel reveal">
-      <h3><svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="5" width="14" height="14" rx="2"/><path d="M9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3m14-6h3m-3 6h3"/></svg>Captions &amp; GPU</h3>
-      <p>Accurate captions need a good GPU. Whisper <b style="color:#fff">Small / Medium on GPU</b> is where Hinglish accuracy gets good:</p>
-      <ul style="margin-top:10px">
-        <li><span>GTX 1650 · 4 GB</span><b>Runs Small well</b></li>
-        <li><span>RTX 3060 / 4060 · 8 GB</span><b>Medium, best accuracy</b></li>
-        <li><span>No GPU</span><b>CPU works — Base / Small</b></li>
-      </ul>
-    </div>
-  </div>
-</div></section>
-
-<section class="privacy" style="padding-top:20px"><div class="wrap">
-  <p class="eyebrow reveal">Privacy</p>
-  <p class="big reveal">Your screen never leaves your PC.</p>
-  <p class="reveal">Recording, editing, captions and export are fully offline — no account, no telemetry, no watermark. The only downloads are the optional Whisper model on first use and updates from GitHub Releases. Bug reports send only what you type, shown to you before sending.</p>
-</div></section>
-
-<section id="faq" style="padding-top:20px"><div class="wrap">
-  <p class="eyebrow reveal">FAQ</p>
-  <h2 class="reveal">Straight answers.</h2>
-  <p class="lead reveal"></p>
-  <div class="faq">
-    <details class="reveal"><summary>Is Glide really free?</summary><p>Yes — 100% free for personal and commercial use, open source under MIT. No paid tiers, no premium features, no watermark. Record, edit, export, sell the video; it's yours.</p></details>
-    <details class="reveal"><summary>Windows shows a SmartScreen warning. Is it safe?</summary><p>The installer isn't code-signed yet, so Windows may warn on first run. Click <b>More info → Run anyway</b>. Only ever download Glide from the official GitHub releases — that's the one safe source.</p></details>
-    <details class="reveal"><summary>How accurate are the Hinglish captions?</summary><p>It depends on model and hardware. Base on CPU is decent; Small on a GTX 1650 is good; Medium on an RTX 3060 / 4060-class GPU is the best Glide can do. No caption model is 100% — names, mumbling and fast code-switching will still trip it sometimes, and every line is editable.</p></details>
-    <details class="reveal"><summary>Does Glide work offline?</summary><p>Yes. After the one-time caption model download, everything — recording, editing, captions, export — works with no internet. Update checks and bug reports are the only things that ever go online, and only when you trigger them.</p></details>
-    <details class="reveal"><summary>When is Linux coming?</summary><p>Linux is coming soon — it's next after the Windows launch settles. Star the repo on GitHub to catch the release, and file an issue if you want to help test it.</p></details>
-    <details class="reveal"><summary>How do updates work?</summary><p>Glide checks GitHub Releases on launch and can download and install the new version in-app. Your settings, projects and downloaded caption models are kept across updates.</p></details>
-    <details class="reveal"><summary>I found a bug. What do I do?</summary><p>Use <b>Report a bug</b> inside the app — no GitHub account needed — or open an issue on GitHub. Glide is a young side project; you'll probably hit bugs, and fixes ship fast.</p></details>
-  </div>
-</div></section>
-
-<section class="final"><div class="wrap">
-  <img src="assets/wordmark.png" alt="glide" class="reveal">
-  <h2 class="reveal">Your next video,<br>without the monthly bill.</h2>
-  <p class="lead reveal">Download Glide free for Windows. Linux coming soon.</p>
-  <div class="cta reveal">
-    <a class="btn" href="https://github.com/CoderPiyush07/glide/releases/latest">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0 4.5-4.5M12 15 7.5 10.5M4 20h16"/></svg>
-      Download for Windows
-    </a>
-    <a class="btn ghost" href="https://github.com/CoderPiyush07/glide">Star on GitHub</a>
-  </div>
-</div></section>
-
-<footer><div class="wrap">
-  <img src="assets/wordmark.png" alt="glide">
-  <span>Free, open-source screen recorder for Windows creators. MIT licensed.</span>
-  <div class="right">
-    <a href="https://github.com/CoderPiyush07/glide">GitHub</a>
-    <a href="https://github.com/CoderPiyush07/glide/releases/latest">Releases</a>
-    <a href="https://github.com/CoderPiyush07/glide/issues">Issues</a>
-  </div>
-</div></footer>
-
-<script>
-const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){e.target.classList.add('in');io.unobserve(e.target)}}),{threshold:.12});
-document.querySelectorAll('.reveal').forEach(el=>io.observe(el));
-if(matchMedia('(prefers-reduced-motion: reduce)').matches){const v=document.querySelector('video');if(v){v.removeAttribute('autoplay');v.pause();}}
-</script>
-</body>
-</html>
+<footer><img src="assets/wordmark.png" alt="glide"><div class="links"><a href="https://github.com/CoderPiyush07/glide">GitHub</a><a href="https://github.com/CoderPiyush07/glide/releases/latest">Releases</a><a href="https://github.com/CoderPiyush07/glide/issues">Issues</a></div><span>MIT licensed · Made for creators</span></footer>
+</div></body></html>
