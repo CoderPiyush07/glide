@@ -6,7 +6,7 @@
 #   explicitly (integrity-checked against the npm registry metadata)
 #   or click detection / overlay affinity would silently not load.
 # - No asar: the native capture helper must be a real file to spawn, and
-#   the Whisper worker/WASM load from plain files exactly as in dev.
+#   the TinyASR worker/WASM load from plain files exactly as in dev.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 mkdir -p .scratch/tmp
@@ -40,7 +40,7 @@ fi
   --ignore="^/native/.*\.(cpp|sh)$" \
   --ignore="^/logo-options" --ignore="^/logo/" \
   --ignore="^/installer" --ignore="^/release" --ignore="^/docs" \
-  --ignore="^/website" --ignore="^/website-" --ignore="^/clips-" --ignore="demo-preview.*\.(mp4|jpg)$" --ignore="glide-demo-cover\.jpg$" \
+  --ignore="^/tinyasr-prototype" --ignore="^/website" --ignore="^/website-" --ignore="^/clips-" --ignore="demo-preview.*\.(mp4|jpg)$" --ignore="glide-demo-cover\.jpg$" \
   --ignore="^/\.gitignore$" \
   --ignore="^/node_modules/@koromix/koffi-(linux|darwin|freebsd|openbsd|android)" \
   --ignore="^/node_modules/koffi/doc"
@@ -60,6 +60,9 @@ for f in \
   "$APP/Glide.exe" \
   "$APP/resources/app/package.json" \
   "$APP/resources/app/src/main.js" \
+  "$APP/resources/app/src/tinyasr-worker.js" \
+  "$APP/resources/app/src/tinyasr-store.js" \
+  "$APP/resources/app/src/vendor/tinyasr.wasm" \
   "$APP/resources/app/src/preload-overlay.js" \
   "$APP/resources/app/native/glide-capture.exe" \
   "$APP/resources/app/node_modules/@koromix/koffi-win32-x64/win32_x64/koffi.node" \

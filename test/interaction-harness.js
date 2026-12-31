@@ -32,21 +32,10 @@ for (const ch of ['glide:sources','glide:displays','glide:set-capture','glide:na
     if (ch === 'glide:autosave-write') return { ok: true, savedAt: Date.now() };
     if (ch === 'glide:autosave-read') return { ok: false };
     if (ch === 'glide:confirm') return true;
-    if (ch === 'glide:model-ensure') return { ok: true, path: '/tmp/models', downloaded: 0, cached: true, variant: arg && arg.variant };
-    if (ch === 'glide:model-status') {
-      const mk = (modelId) => ({ ok: true, modelId, path: '/tmp/models', downloadedBytes: modelId.endsWith('base') ? 80000000 : 0,
-        completeVariants: modelId.endsWith('base') ? ['gpu-fp32'] : [],
-        variants: Object.fromEntries(['cpu','gpu','gpu-fp32','gpu-fp32full'].map((v) => [v, {
-          variant: v, complete: modelId.endsWith('base') && v === 'gpu-fp32',
-          presentBytes: modelId.endsWith('base') && v === 'gpu-fp32' ? 80000000 : 0,
-          partialBytes: modelId.endsWith('medium') && v === 'gpu-fp32' ? 612000000 : 0,
-          estimatedBytes: 100000000, missingBytes: modelId.endsWith('base') && v === 'gpu-fp32' ? 0 : 100000000,
-        }])) });
-      if (arg && arg.modelId) return mk(arg.modelId);
-      return { ok: true, path: '/tmp/models', models: ['Xenova/whisper-tiny','Xenova/whisper-base','Xenova/whisper-small','Xenova/whisper-medium'].map(mk) };
-    }
-    if (ch === 'glide:model-delete') return { ok: true, modelId: arg && arg.modelId, deletedBytes: 80000000 };
-    if (ch === 'glide:model-cancel') return { ok: true, cancelled: 1 };
+    if (ch === 'glide:tinyasr-ensure') return { ok: true, cached: true, lang: 'en', packPath: '/tmp/models/tinyasr/en-ru-uk.tzf.gz', vadPath: '/tmp/models/tinyasr/silero_vad.onnx.gz' };
+    if (ch === 'glide:tinyasr-status') return { ok: true, lang: 'en', label: 'English', complete: true, downloadedBytes: 35000000, partialBytes: 0 };
+    if (ch === 'glide:tinyasr-delete') return { ok: true, lang: 'en', deletedBytes: 35000000 };
+    if (ch === 'glide:tinyasr-cancel') return { ok: true, cancelled: 1 };
     if (ch === 'glide:exports-dir') return { ok: true, path: '/tmp/Glide Exports' };
     if (ch === 'glide:update-state') return { status: 'idle', currentVersion: '0.16.3',
       latestVersion: null, installKind: 'portable', packaged: false, stage: null, error: null, progress: null };

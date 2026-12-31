@@ -99,12 +99,10 @@ const state = {
   selectedClipSeg: null, clipPlayIndex: 0,
   voiceovers: [], selectedVoiceover: null, voiceMedia: {},
   // v0.8 captions / export / project
-  captionSegments: [], captionLang: 'hi', captionModel: Caps.normalizeCaptionModelId(localStorage.getItem('glideCaptionModel')),
+  captionSegments: [],
   captionVocab: String(localStorage.getItem('glideCaptionVocab') || '').slice(0, 300),
   captionSize: 1, captionPos: 'bottom', captionPosition: null, captionStyle: Caps.normalizeCaptionStyle(null), captionOffsetMs: 0, transcribing: false,
   captionAuto: localStorage.getItem('glideCaptionAuto') !== '0',
-  captionDevice: Caps.normalizeCaptionDevice(localStorage.getItem('glideCaptionDevice') || 'auto'),
-  captionDeviceActive: null, captionGpuName: null, captionDeviceNote: null, captionDtypeLabel: null,
   captionAudioInfo: { status: 'demo', sources: [], durationMs: 0, peak: null, rms: null }, captionStale: false,
   manualCaptionSuppressed: false, // transcript deleted with its voiceover: manual line must not resurrect
   captionError: null, captionErrorRaw: null, audioSources: [],
@@ -121,7 +119,7 @@ const state = {
   tlZoom: 1, loopOn: false, loopRange: null,
   tracks: Tracks.defaultTracks(), flashClipId: null,
 };
-const DEFAULT_CAPTION = 'plugin dhundhne me time waste mat karo';
+const DEFAULT_CAPTION = 'record once, look polished';
 // ---- v0.5 snapshot / reset / undo model ----
 // A snapshot is every editable thing: timeline (clicks incl. focus/disabled/
 // lead/hold overrides, manual zooms, trim, speed + segments, camera segments)
@@ -151,8 +149,8 @@ function snapshotState() {
     faceOn: state.faceOn, captionsOn: state.captionsOn,
     caption: $('captionText') ? $('captionText').value : DEFAULT_CAPTION,
     volume: state.volume, muted: state.muted, exportKind: state.exportKind,
-    captionSegments: state.captionSegments, captionLang: state.captionLang, manualCaptionSuppressed: state.manualCaptionSuppressed,
-    captionModel: state.captionModel, captionOffsetMs: state.captionOffsetMs, captionSize: state.captionSize, captionPos: state.captionPos, captionPosition: state.captionPosition, captionStyle: state.captionStyle, captionAuto: state.captionAuto, captionVocab: state.captionVocab, captionDevice: state.captionDevice,
+    captionSegments: state.captionSegments, manualCaptionSuppressed: state.manualCaptionSuppressed,
+    captionOffsetMs: state.captionOffsetMs, captionSize: state.captionSize, captionPos: state.captionPos, captionPosition: state.captionPosition, captionStyle: state.captionStyle, captionAuto: state.captionAuto, captionVocab: state.captionVocab,
     exportQuality: state.exportQuality, exportFps: state.exportFps,
     gifFps: state.gifFps, gifWidth: state.gifWidth,
     selZoomT: state.selectedZoom ? state.selectedZoom.clicks[0].t : null,
@@ -325,9 +323,7 @@ function sanitizeSnapshot(raw, durationMs) {
           ? { srcVoiceIds: x.srcVoiceIds.slice(0, 500)
               .map((id) => safeId(id, null)).filter(Boolean) } : {}) }))
       .filter((x) => x.text.trim()),
-    captionLang: sPick(raw.captionLang, ['auto', 'hi', 'en'], 'hi'),
     manualCaptionSuppressed: raw.manualCaptionSuppressed === true,
-    captionModel: Caps.normalizeCaptionModelId(raw.captionModel),
     captionOffsetMs: Caps.normalizeCaptionOffsetMs(raw.captionOffsetMs),
     captionSize: sNum(raw.captionSize, 1, 0.7, 1.5),
     captionPos: sPick(raw.captionPos, ['top', 'center', 'bottom'], 'bottom'),
@@ -335,7 +331,6 @@ function sanitizeSnapshot(raw, durationMs) {
     captionStyle: Caps.normalizeCaptionStyle(sObj(raw, 'captionStyle')),
     captionAuto: sBool(raw.captionAuto, true),
     captionVocab: sStr(raw.captionVocab, '', 300),
-    captionDevice: Caps.normalizeCaptionDevice(raw.captionDevice),
     exportQuality: sPick(String(raw.exportQuality || '1080'), ['720', '1080', 'source'], '1080'),
     exportFps: [24, 30, 60].includes(Number(raw.exportFps)) ? Number(raw.exportFps) : 60,
     gifFps: [12, 15, 20].includes(Number(raw.gifFps)) ? Number(raw.gifFps) : 12,
@@ -393,15 +388,13 @@ function restoreSnapshot(snap, durationMs) {
   state.rippleOn = s.rippleOn; state.highlightOn = s.highlightOn; state.trailOn = s.trailOn;
   state.faceOn = s.faceOn; state.captionsOn = s.captionsOn;
   state.volume = s.volume; state.muted = s.muted; state.exportKind = s.exportKind;
-  state.captionSegments = s.captionSegments; state.captionLang = s.captionLang;
+  state.captionSegments = s.captionSegments;
   state.manualCaptionSuppressed = !!s.manualCaptionSuppressed;
-  state.captionModel = s.captionModel;
   if (typeof s.captionVocab === 'string') state.captionVocab = s.captionVocab;
   state.captionOffsetMs = Caps.normalizeCaptionOffsetMs(s.captionOffsetMs);
   state.captionSize = s.captionSize || 1; state.captionPos = s.captionPos || 'bottom'; state.captionPosition = M.normalizePosition(s.captionPosition);
   state.captionStyle = Caps.normalizeCaptionStyle(s.captionStyle);
   if (typeof s.captionAuto === 'boolean') state.captionAuto = s.captionAuto;
-  if (s.captionDevice) state.captionDevice = Caps.normalizeCaptionDevice(s.captionDevice);
   state.exportQuality = s.exportQuality || '1080'; state.exportFps = s.exportFps || 60;
   state.gifFps = s.gifFps || 12; state.gifWidth = s.gifWidth || 640;
   state.annotations = s.annotations;
@@ -469,10 +462,12 @@ function syncAllControls() {
   set('volumeSlider', state.volume); check('muteOn', state.muted); applyVolume(); syncAudioPanel();
   document.querySelectorAll('[data-export-kind]').forEach((b) => b.classList.toggle('sel', b.dataset.exportKind === state.exportKind));
   text('exportLabel', state.exportKind === 'gif' ? 'Export GIF' : 'Export');
-  if ($('captionLang')) $('captionLang').value = state.captionLang;
-  if ($('captionModel')) $('captionModel').value = state.captionModel;
-  if ($('captionDevice')) $('captionDevice').value = state.captionDevice;
-  if ($('captionVocab')) $('captionVocab').value = state.captionVocab || '';
+  if (typeof refreshTinyAsrStatus === 'function') refreshTinyAsrStatus();
+  if ($('modelDownloadCancel')) $('modelDownloadCancel').addEventListener('click', async () => {
+  if (window.glideAPI.tinyAsrCancel) await window.glideAPI.tinyAsrCancel('en').catch(() => {});
+  setStatus('Cancelling pack download — partial file kept, Generate resumes it.');
+});
+if ($('captionVocab')) $('captionVocab').value = state.captionVocab || '';
   set('captionSize', state.captionSize); text('captionSizeVal', Math.round(state.captionSize * 100) + '%');
   set('captionOffset', (state.captionOffsetMs || 0) / 1000); text('captionOffsetVal', ((state.captionOffsetMs || 0) > 0 ? '+' : '') + ((state.captionOffsetMs || 0) / 1000).toFixed(2).replace(/0$/, '') + 's');
   document.querySelectorAll('[data-caption-pos]').forEach((b) => b.classList.toggle('sel', b.dataset.captionPos === state.captionPos));
@@ -2544,7 +2539,7 @@ function render(t) {
 
   drawAnnotations(t, W, H);
 
-  // Caption pill: timed Whisper segment at playhead wins; manual line is
+  // Caption pill: timed TinyASR segment at playhead wins; manual line is
   // the fallback when no segment covers this moment.
   const segNow = state.captionSegments.length ? Caps.captionAt(state.captionSegments, t - (state.captionOffsetMs || 0)) : null;
   // Once a transcript exists, only the timed segment shows — the manual
@@ -5440,6 +5435,7 @@ function finishCommon(track, elapsed, modeNote) {
     clickNote = `click detection unavailable — ${state.clicks.length} zooms guessed from cursor pauses`;
   }
 
+  setCursorMode(recMode === 'native' ? 'native' : 'single'); // double-cursor guard: redraw only for cursor-free native frames
   state.mode = 'recorded'; state.sourceKind = 'recording'; state.importedName = null; state.dirtyProject = true;
   state.captionSegments = []; state.captionError = null; state.manualCaptionSuppressed = false; state.projectPath = null; state.projectName = 'My recording';
   state.audioSources = pendingAudioSources.slice();
@@ -6030,7 +6026,7 @@ async function applyLoadedProject(data, label) {
     });
     syncVoiceAlias();
     state.duration = next.duration;
-    setCursorMode(media.cursorMode || (state.sourceKind === 'imported' ? 'none' : 'native'));
+    setCursorMode(state.sourceKind === 'imported' ? 'none' : (media.cursorMode === 'native' || media.kind === 'demo' ? 'native' : 'single'));
     $('docName').textContent = state.projectName;
     $('audioNote').textContent = (state.hasAudio || state.sourceKind !== 'demo')
       ? 'Volume/mute apply to playback and export' : 'No audio in the demo — record with mic/system audio to hear it here';
@@ -6225,126 +6221,55 @@ async function checkAutosaveRestore() {
   };
 }
 
-// ---------- Whisper captions (on-device, transformers.js) ----------
-// v0.8.1: Piyush hit Generate and the panel kept showing the generic
-// "No transcript yet" note — the real error only landed in the status line
-// and progress hid after 2.5s. Now: audio diagnostic in the panel, errors
-// + Retry in the panel, auto-generate after recording/import, and the
-// model download goes through Electron's network stack in main (system
-// proxy/certs) with byte-count verification so a corrupt partial model
-// can never be silently reused.
-let whisperMock = null; // v0.9.3: load+transcribe live in whisper-worker.js, no renderer pipeline
+// ---------- English captions (TinyASR, on-device) ----------
+// Audio diagnostic + errors + Retry live in the panel; the English pack
+// downloads through Electron's network stack in main (system proxy/certs)
+// with hash verification, then transcription runs offline in a worker.
+let tinyAsrMock = null; // test harness only
 function setTranscribeProgress(pct, text) {
   $('transcribeProgress').classList.remove('hidden');
   $('transcribeBar').style.width = Math.max(0, Math.min(100, pct)) + '%';
   if (text) $('transcribeStatus').textContent = text;
 }
-let captionModelStatuses = new Map();
 let modelDownloadActive = false;
 function setModelDownloadUI(active) {
   modelDownloadActive = !!active;
   const btn = $('modelDownloadCancel');
   if (btn) btn.classList.toggle('hidden', !active);
 }
-function modelVariantName(variant) {
-  return ({ cpu: 'CPU q8', gpu: 'GPU fp16+q4', 'gpu-fp32': 'GPU fp32+q4',
-    'gpu-fp32full': 'GPU fp32+fp32' })[variant] || variant;
+function captionEngineLabel() {
+  const pack = Caps.TINYASR_PACK;
+  return `TinyASR ${pack.label} (~${pack.sizeMB} MB pack)`;
 }
-async function refreshCaptionModelStatus() {
-  const box = $('captionModelStatus');
-  if (!window.glideAPI.modelStatus) {
-    if (box) box.textContent = 'Model cache status unavailable in this build.';
+async function refreshTinyAsrStatus() {
+  const box = $('tinyAsrStatus');
+  if (!box) return null;
+  const pack = Caps.TINYASR_PACK;
+  if (!window.glideAPI.tinyAsrStatus) {
+    box.textContent = 'TinyASR pack status unavailable in this build.';
     return null;
   }
   try {
-    const all = await window.glideAPI.modelStatus();
-    const models = all && all.models ? all.models : [];
-    captionModelStatuses = new Map(models.map((m) => [m.modelId, m]));
-    const select = $('captionModel');
-    if (select) {
-      for (const opt of select.options) {
-        const info = Caps.modelInfo(opt.value);
-        const status = captionModelStatuses.get(opt.value);
-        const complete = status && status.completeVariants.length;
-        const partial = status && Object.values(status.variants).some((v) => v.partialBytes > 0);
-        const badge = complete ? ' · Downloaded ✓' : partial ? ' · Partial download' : '';
-        opt.textContent = `${info.label} · CPU ~${info.sizeMB} MB · GPU fp16 ~${info.gpuSizeMB} MB / fp32 ~${info.gpuFp32SizeMB} MB${badge} · ${info.note}`;
-      }
-      select.value = state.captionModel;
+    const st = await window.glideAPI.tinyAsrStatus(pack.lang);
+    const del = $('tinyAsrDelete');
+    if (st && st.complete) {
+      box.classList.add('ok'); box.classList.remove('warn');
+      box.textContent = `Downloaded \u2713 TinyASR ${pack.label} pack \u00b7 ${Caps.formatModelBytes(st.downloadedBytes)} on disk. Generate uses this cache \u2014 no re-download, works offline.`;
+      if (del) del.disabled = false;
+    } else if (st && st.partialBytes > 0) {
+      box.classList.add('warn'); box.classList.remove('ok');
+      box.textContent = `TinyASR ${pack.label} pack has a partial download (${Caps.formatModelBytes(st.partialBytes)} kept). Generate resumes it instead of restarting.`;
+      if (del) del.disabled = false;
+    } else {
+      box.classList.remove('ok', 'warn');
+      box.textContent = `TinyASR ${pack.label} pack is not downloaded yet. Generate downloads it once (~${pack.sizeMB} MB), then captions work offline.`;
+      if (del) del.disabled = true;
     }
-    const selected = captionModelStatuses.get(state.captionModel);
-    const del = $('captionModelDelete');
-    if (box && selected) {
-      box.classList.toggle('ok', selected.completeVariants.length > 0);
-      box.classList.toggle('warn', !selected.completeVariants.length &&
-        Object.values(selected.variants).some((v) => v.partialBytes > 0));
-      const complete = selected.completeVariants.map(modelVariantName).join(', ');
-      const partialBytes = Object.values(selected.variants)
-        .reduce((sum, v) => sum + (v.partialBytes || 0), 0);
-      box.textContent = selected.completeVariants.length
-        ? `Downloaded ✓ ${Caps.modelInfo(state.captionModel).label}: ${complete} · ${Caps.formatModelBytes(selected.downloadedBytes)} on disk. Generate uses this cache — no re-download.`
-        : partialBytes > 0
-          ? `${Caps.modelInfo(state.captionModel).label} has a partial download (${Caps.formatModelBytes(partialBytes)} kept). Generate resumes it instead of restarting.`
-          : `${Caps.modelInfo(state.captionModel).label} is not downloaded yet. Only the variant for your selected device downloads, once.`;
-      if (del) del.disabled = !(selected.downloadedBytes || partialBytes);
-    }
-    return selected || null;
+    return st;
   } catch (e) {
-    if (box) box.textContent = `Could not read model cache: ${e.message}`;
+    box.textContent = `Could not read TinyASR pack cache: ${e.message}`;
     return null;
   }
-}
-async function confirmExtraModelDownload(modelId, variant, reason) {
-  let status = null;
-  if (window.glideAPI.modelStatus) {
-    status = await window.glideAPI.modelStatus(modelId).catch(() => null);
-    if (status && status.modelId) captionModelStatuses.set(modelId, status);
-  }
-  const decision = Caps.fallbackDownloadDecision(status, variant);
-  if (decision.action === 'use-cached') return true;
-  const missing = decision.missingBytes != null
-    ? Caps.formatModelBytes(decision.missingBytes)
-    : `~${Caps.modelVariantSizeMB(modelId, variant)} MB`;
-  if (!window.glideAPI.confirmDialog) return false;
-  return window.glideAPI.confirmDialog({
-    title: 'Download another Whisper variant?',
-    message: `${reason}\n\nGlide has NOT downloaded the ${modelVariantName(variant)} files. ` +
-      `Continuing downloads about ${missing} more (one time, then cached). ` +
-      `Cancel stops here — no extra model files will download.`,
-    confirmLabel: `Download ${missing}`,
-  });
-}
-function wireModelProgress() {
-  if (!window.glideAPI.onModelProgress || wireModelProgress._done) return;
-  wireModelProgress._done = true;
-  window.glideAPI.onModelProgress((p) => {
-    setModelDownloadUI(true);
-    const pct = Math.round((p.overall || 0) * 100);
-    const speed = p.speedBps ? ` · ${(p.speedBps / 1e6).toFixed(1)} MB/s` : '';
-    const eta = p.etaSeconds != null && isFinite(p.etaSeconds)
-      ? ` · ETA ${p.etaSeconds < 60 ? Math.ceil(p.etaSeconds) + 's' : Math.ceil(p.etaSeconds / 60) + 'm'}` : '';
-    setCaptionStage('downloading', 3 + (p.overall || 0) * 72,
-      `Downloading ${Caps.modelInfo(p.modelId).label} ${modelVariantName(p.variant)} once… ` +
-      `${Caps.formatModelBytes(p.loaded)} / ${Caps.formatModelBytes(p.total)} (${pct}%)${speed}${eta} · ${p.file}`);
-  });
-}
-function captionModelLabel() {
-  const m = Caps.modelInfo(state.captionModel);
-  const variant = state.captionVariant || (state.captionDeviceActive === 'webgpu' ? 'gpu-fp32' : 'cpu');
-  return `${m.label} (~${Caps.modelVariantSizeMB(state.captionModel, variant)} MB ${modelVariantName(variant)})`;
-}
-function captionDeviceLabel() {
-  if (state.captionDeviceActive === 'webgpu') return `GPU (WebGPU)${state.captionGpuName ? ' · ' + state.captionGpuName : ''}${state.captionDtypeLabel ? ' · ' + state.captionDtypeLabel : ''}`;
-  if (state.captionDeviceActive === 'wasm') return 'CPU (WASM)';
-  return state.captionDevice === 'cpu' ? 'CPU (selected)' : 'Auto — checked at Generate';
-}
-function updateCaptionDeviceStatus() {
-  const box = $('captionDeviceStatus');
-  if (!box) return;
-  box.classList.remove('ok', 'warn');
-  if (state.captionDeviceActive === 'webgpu') box.classList.add('ok');
-  else if (state.captionDeviceNote && /fall|no WebGPU|unavailable|failed/i.test(state.captionDeviceNote)) box.classList.add('warn');
-  box.textContent = `Device: ${captionDeviceLabel()}${state.captionDeviceNote ? ' — ' + state.captionDeviceNote : ''}`;
 }
 function fmtDb(peak) {
   if (peak == null || peak <= 0) return '-inf dBFS';
@@ -6383,14 +6308,9 @@ function updateCaptionPanel() {
   }
   const errBox = $('captionError');
   if (errBox) {
-    // v0.9.3: a remembered Medium failure suggests Small on next launch
-    // instead of silently repeating the same heavy load.
-    const sugg = (!state.captionError && !state.transcribing && typeof captionFailureRecord === 'function')
-      ? Caps.failureSuggestion(captionFailureRecord(), state.captionModel) : null;
-    errBox.classList.toggle('hidden', !state.captionError && !sugg);
+    errBox.classList.toggle('hidden', !state.captionError);
     if ($('captionErrorText')) {
       if (state.captionError) $('captionErrorText').textContent = state.captionError;
-      else if (sugg) $('captionErrorText').textContent = sugg.message;
     }
     // v0.9.4: raw engine error only under collapsible Details.
     const det = $('captionErrorDetails');
@@ -6406,16 +6326,15 @@ function updateCaptionPanel() {
     btn.textContent = state.transcribing ? 'Generating captions…'
       : state.captionError ? 'Retry Generate captions' : 'Generate captions';
   }
-  updateCaptionDeviceStatus();
   const note = $('captionNote');
   if (note && state.captionStale && !state.transcribing) {
     note.textContent = 'Voiceover changed — captions are stale. Hit Generate captions to transcribe clip audio + voiceover (music is excluded).';
   } else if (note && !state.captionSegments.length && !state.transcribing) {
     note.textContent = state.captionError
-      ? 'Fix the issue above, then Retry. Base is the default; Small is the recommended accuracy pick on 4 GB GPUs; Medium is expert/heavy; Tiny makes the most mistakes.'
+      ? 'Fix the issue above, then Retry.'
       : info.status === 'detected'
-        ? `Ready — ${state.captionAuto && state.captionsOn ? 'auto-generate is on' : 'hit Generate captions'}. First use downloads the ${captionModelLabel()} model once, then offline.`
-        : 'Base model is the default. Small is the recommended accuracy pick on 4 GB GPUs; Medium is expert/heavy; Tiny is fastest and makes the most mistakes. No model is 100% — edit any line inline.';
+        ? `Ready — ${state.captionAuto && state.captionsOn ? 'auto-generate is on' : 'hit Generate captions'}. First use downloads the ${captionEngineLabel()} once, then offline.`
+        : 'English captions by TinyASR: fast CPU captions with a ~35 MB pack. No model is 100% — edit any line inline.';
   }
 }
 function setCaptionError(msg, raw) {
@@ -6586,58 +6505,14 @@ async function afterVoiceoverCaptionChange(reason, opts) {
   }
   return false;
 }
-let webGpuProbe = null; // cached {available, name, error}
-async function probeWebGpu() {
-  if (webGpuProbe) return webGpuProbe;
-  try {
-    if (!navigator.gpu || !navigator.gpu.requestAdapter) {
-      webGpuProbe = { available: false, name: null, error: 'navigator.gpu unavailable', fp16: null, limits: null };
-      return webGpuProbe;
-    }
-    const adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' });
-    if (!adapter) {
-      webGpuProbe = { available: false, name: null, error: 'no WebGPU adapter returned', fp16: null, limits: null };
-      return webGpuProbe;
-    }
-    let name = null;
-    try {
-      const info = adapter.info || (adapter.requestAdapterInfo ? await adapter.requestAdapterInfo() : null);
-      if (info) name = [info.vendor, info.architecture, info.device, info.description]
-        .filter(Boolean).join(' ').trim() || null;
-    } catch (_) { /* name is cosmetic */ }
-    // GTX 1650 / Turing through Dawn: adapter exists but shader-f16 does
-    // not, and fp16 ONNX then throws at session creation. Probe it so we
-    // pick the fp32-encoder GPU variant up front instead of failing.
-    let fp16 = null;
-    try { fp16 = !!(adapter.features && adapter.features.has('shader-f16')); } catch (_) { fp16 = null; }
-    // Adapter limits feed the v0.9.3 VRAM guard (low maxBufferSize hints
-    // at a 4GB-class card where Medium fp32 can stall/OOM).
-    let limits = null;
-    try {
-      if (adapter.limits) limits = {
-        maxBufferSize: adapter.limits.maxBufferSize,
-        maxStorageBufferBindingSize: adapter.limits.maxStorageBufferBindingSize,
-      };
-    } catch (_) { limits = null; }
-    webGpuProbe = { available: true, name, error: null, fp16, limits };
-  } catch (e) {
-    webGpuProbe = { available: false, name: null, error: e.message, fp16: null, limits: null };
-  }
-  return webGpuProbe;
-}
-// ---------- v0.9.3 anti-freeze caption job ----------
-// Model load + transcription run in a Web Worker (src/whisper-worker.js),
-// never on the renderer thread: Medium fp32 loading into a 4GB GTX 1650
-// used to freeze the whole app and the variant retry cascade repeated
-// the same failure. Now: exactly ONE attempt of exactly ONE variant,
-// stages Downloading -> Loading into GPU/CPU -> Transcribing with an
-// elapsed timer, Cancel that terminates the worker (or aborts the
-// download), a no-progress stall timeout, a VRAM guard before Medium
-// downloads/loads, and on failure the exact error + Retry / Use Small /
-// Use CPU buttons. No silent retry loops anywhere.
+// ---------- anti-freeze caption job ----------
+// Transcription runs in a Web Worker (src/tinyasr-worker.js), never on
+// the renderer thread: stages Downloading -> Loading -> Transcribing
+// with an elapsed timer, Cancel that terminates the worker (or aborts
+// the download), a no-progress stall timeout, and on failure the exact
+// error + Retry. No silent retry loops anywhere.
 let captionJob = null; // {id,stage,startedAt,lastProgressAt,baseText,pct,timer,worker,reject,cancelled,audioSeconds}
 let captionJobSeq = 0;
-const vramAcked = new Set(); // model|variant warned+confirmed this session
 
 function fmtElapsed(ms) {
   const s = Math.max(0, Math.ceil(ms / 1000));
@@ -6676,9 +6551,8 @@ function startCaptionJob(audioSeconds) {
     if (stalled) {
       const stage = captionJob.stage;
       failCaptionJob(new Error(
-        `${stage === 'loading' ? 'Model loading' : 'Transcription'} stalled — no progress for ${fmtElapsed(since)} ` +
-        `(limit ${fmtElapsed(override || Caps.LOAD_STALL_TIMEOUT_MS)}), so Glide stopped it instead of hanging forever. ` +
-        `This usually means the model is too heavy for this GPU's VRAM. Try Small, or Use CPU.`));
+        `${stage === 'loading' ? 'Pack loading' : 'Transcription'} stalled — no progress for ${fmtElapsed(since)} ` +
+        `(limit ${fmtElapsed(override || Caps.LOAD_STALL_TIMEOUT_MS)}), so Glide stopped it instead of hanging forever. Retry.`));
     }
   }, 250);
   renderCaptionStage();
@@ -6703,153 +6577,57 @@ function failCaptionJob(err) {
 function cancelCaptions() {
   if (!captionJob) return false;
   captionJob.cancelled = true;
-  if (captionJob.stage === 'downloading' && window.glideAPI.modelCancel) {
-    window.glideAPI.modelCancel(state.captionModel).catch(() => {});
+  if (captionJob.stage === 'downloading') {
+    if (window.glideAPI.tinyAsrCancel) window.glideAPI.tinyAsrCancel('en').catch(() => {});
   }
-  const e = new Error('Captions cancelled — nothing was generated. Partial model downloads are kept for resume.');
+  const e = new Error('Captions cancelled — nothing was generated. Partial pack downloads are kept for resume.');
   e.code = 'cancelled';
   failCaptionJob(e);
   setStatus('Cancelling captions…');
   return true;
 }
-function captionFailureRecord() {
-  try { return JSON.parse(localStorage.getItem('glideCaptionFailure') || 'null'); }
-  catch (_) { return null; }
-}
-function rememberCaptionFailure(modelId, device, message) {
-  try {
-    localStorage.setItem('glideCaptionFailure',
-      JSON.stringify(Caps.makeFailureRecord(modelId, device, message, Date.now())));
-  } catch (_) {}
-}
-function clearCaptionFailure() {
-  try { localStorage.removeItem('glideCaptionFailure'); } catch (_) {}
-}
-
-// Resolve Auto/GPU/CPU + exactly one variant. No adapter -> CPU is the
-// single attempt (labelled in the panel), not a retry cascade.
-async function resolveCaptionBackend() {
-  const pref = Caps.normalizeCaptionDevice(state.captionDevice);
-  let probe = { available: false, name: null, error: 'CPU selected', fp16: null, limits: null };
-  if (pref !== 'cpu') probe = await probeWebGpu();
-  const resolved = Caps.resolveCaptionDevice(pref, probe.available);
-  const variant = Caps.initialWhisperVariant(resolved.device, probe.fp16);
-  const backend = Caps.whisperBackendForVariant(variant);
-  state.captionGpuName = probe.name;
-  state.captionDeviceActive = resolved.device;
-  state.captionVariant = variant;
-  state.captionDtypeLabel = backend.label;
-  state.captionDeviceNote = resolved.device === 'webgpu'
-    ? `${backend.label} on your GPU${probe.fp16 === false ? ' (this GPU has no shader-f16, so fp32 encoder)' : ''}.`
-    : resolved.fellBack
-      ? `${resolved.reason}${probe.error && pref !== 'cpu' ? ` (${probe.error})` : ''}; captions still work, just slower.`
-      : 'q8 model on CPU.';
-  updateCaptionDeviceStatus();
-  return { pref, probe, resolved, variant, backend };
-}
-
-// VRAM guard + download (main process) for the single chosen variant.
-// Returns the local model cache base path (or null when unavailable).
-async function ensureCaptionModel(modelId, variant, backend, probe) {
-  if (!window.glideAPI.modelEnsure) return null;
+// TinyASR English: ensure the pack is cached (main downloads once,
+// resume + hash), then transcribe in tinyasr-worker.js. CPU-only, word
+// timestamps.
+async function ensureTinyAsrPack(pack) {
+  if (!window.glideAPI.tinyAsrEnsure) {
+    throw new Error('TinyASR pack download unavailable in this build.');
+  }
   wireModelProgress();
-  const before = window.glideAPI.modelStatus
-    ? await window.glideAPI.modelStatus(modelId).catch(() => null) : null;
-  const cached = !!(before && before.variants && before.variants[variant] &&
-    before.variants[variant].complete);
-  // VRAM guard BEFORE downloading (and before loading a cached heavy
-  // variant): Medium GPU fp32 wants ~2.3GB+ VRAM; a 4GB card has ~2.9GB
-  // usable. Warn once per session, Small recommended, user decides.
-  const guard = Caps.vramGuard(modelId, variant, probe && probe.limits);
-  const ackKey = `${modelId}|${variant}`;
-  if (guard.warn && !vramAcked.has(ackKey)) {
-    const approved = window.glideAPI.confirmDialog
-      ? await window.glideAPI.confirmDialog({
-          title: `${Caps.modelInfo(modelId).label} is heavy for this GPU`,
-          message: `${guard.message}\n\n` +
-            (cached ? 'The model is already downloaded. Loading it may still fail or stall; Glide now loads in a background worker with Cancel + a stall timeout, so the app will not freeze.\n\n'
-                    : `Continuing downloads about ${Caps.modelVariantSizeMB(modelId, variant)} MB once, then loads it. Glide loads in a background worker with Cancel + a stall timeout, so the app will not freeze.\n\n`) +
-            'Cancel stops here — switch the model to Small (recommended) and Generate again.',
-          confirmLabel: `Continue with ${Caps.modelInfo(modelId).label}`,
-        })
-      : false;
-    if (!approved) {
-      const e = new Error(`${guard.message} You cancelled before ${cached ? 'loading' : 'downloading'} ${Caps.modelInfo(modelId).label} — switch to Small and Generate again.`);
-      e.code = 'vram-guard';
-      throw e;
-    }
-    vramAcked.add(ackKey);
-  }
-  if (captionJob && captionJob.cancelled) {
-    const e = new Error('Captions cancelled — nothing was generated.'); e.code = 'cancelled'; throw e;
-  }
+  const before = window.glideAPI.tinyAsrStatus
+    ? await window.glideAPI.tinyAsrStatus(pack.lang).catch(() => null) : null;
+  const cached = !!(before && before.complete);
   setCaptionStage('downloading', cached ? 76 : 3, cached
-    ? `${Caps.modelInfo(modelId).label} ${modelVariantName(variant)} found on disk — no download.`
-    : `Downloading ${Caps.modelInfo(modelId).label} ${modelVariantName(variant)} once…`);
+    ? `TinyASR ${pack.label} pack found on disk — no download.`
+    : `Downloading TinyASR ${pack.label} pack once (~${pack.sizeMB} MB)…`);
   if (!cached) setModelDownloadUI(true);
   let ensured;
   try {
     ensured = await Promise.race([
-      window.glideAPI.modelEnsure(modelId, variant).catch((e) => ({ ok: false, error: e.message })),
+      window.glideAPI.tinyAsrEnsure(pack.lang).catch((e) => ({ ok: false, error: e.message })),
       new Promise((_, reject) => { if (captionJob) captionJob.reject = reject; }),
     ]);
   } finally {
     setModelDownloadUI(false);
-    refreshCaptionModelStatus();
+    refreshTinyAsrStatus();
   }
   if (captionJob && captionJob.cancelled) {
-    const e = new Error('Captions cancelled — partial download kept for resume.'); e.code = 'cancelled'; throw e;
+    const e = new Error('Captions cancelled — partial pack download kept for resume.'); e.code = 'cancelled'; throw e;
   }
   if (!ensured || !ensured.ok) {
-    // v0.16.2: main names the exact file + reason; only a real user
-    // cancel is labelled cancelled.
-    const e = new Error((ensured && ensured.error) || 'model download failed: unknown error');
+    const e = new Error((ensured && ensured.error) || 'TinyASR pack download failed: unknown error');
     if (ensured && ensured.cancelled) e.code = 'cancelled';
     throw e;
   }
-  return ensured.path;
+  return ensured;
 }
-
-// Run load+transcribe in the worker (or the test mock). Rejects on
-// worker error / cancel / stall — exactly one attempt, no retries.
-function runWhisperJob({ modelId, variant, backend, localBase, preparedAudio, lang, prompt, durationMs }) {
-  const plan0 = Caps.planChunks(preparedAudio);
-  const plan = plan0.length ? plan0 : [{ startMs: 0, endMs: durationMs }];
-  if (whisperMock) {
-    setCaptionStage('loading', 78,
-      `Loading ${Caps.modelInfo(modelId).label} into ${backend.device === 'webgpu' ? 'GPU' : 'CPU'} (${backend.label})…`);
-    return Promise.race([
-      (async () => {
-        const allChunks = [];
-        for (let ci = 0; ci < plan.length; ci++) {
-          const c = plan[ci];
-          const slice = preparedAudio.subarray(Math.floor(c.startMs * 16), Math.ceil(c.endMs * 16));
-          setCaptionStage('transcribing', 85 + (ci / plan.length) * 14,
-            `Transcribing on ${captionDeviceLabel()} (${captionModelLabel()})… part ${ci + 1}/${plan.length}.`);
-          const out = await whisperMock(slice, { return_timestamps: 'word' });
-          const chunks = (out && out.chunks && out.chunks.length)
-            ? out.chunks
-            : [{ timestamp: [0, (c.endMs - c.startMs) / 1000], text: Caps.stripPromptText((out && out.text) || '', prompt) }];
-          chunks.forEach((ch) => {
-            if (Array.isArray(ch.timestamp)) {
-              allChunks.push({ timestamp: [
-                (ch.timestamp[0] || 0) + c.startMs / 1000,
-                ch.timestamp[1] == null ? null : ch.timestamp[1] + c.startMs / 1000,
-              ], text: Caps.stripPromptText(ch.text, prompt) });
-            }
-          });
-        }
-        return allChunks;
-      })(),
-      new Promise((_, reject) => { if (captionJob) captionJob.reject = reject; }),
-    ]);
-  }
+function runTinyAsrJob({ pack, ensured, preparedAudio, durationMs, context }) {
   return new Promise((resolve, reject) => {
     let worker;
     try {
-      worker = new Worker('whisper-worker.js');
+      worker = new Worker('tinyasr-worker.js');
     } catch (e) {
-      reject(new Error(`could not start the captions worker (${e.message})`));
+      reject(new Error(`could not start the TinyASR worker (${e.message})`));
       return;
     }
     if (captionJob) { captionJob.worker = worker; captionJob.reject = reject; }
@@ -6859,35 +6637,19 @@ function runWhisperJob({ modelId, variant, backend, localBase, preparedAudio, la
       if (m.id !== jobId) return;
       if (m.type === 'stage') setCaptionStage(m.stage, m.pct, m.text);
       else if (m.type === 'done') resolve(m.chunks || []);
-      else if (m.type === 'error') reject(new Error(m.message || 'transcription worker failed'));
+      else if (m.type === 'error') reject(new Error(m.message || 'TinyASR worker failed'));
     };
-    worker.onerror = (e) => reject(new Error(`captions worker error: ${e.message || 'unknown'}`));
+    worker.onerror = (e) => reject(new Error(`TinyASR worker error: ${e.message || 'unknown'}`));
+    const fileUrl = (path) => 'file:///' + String(path).replace(/\\/g, '/')
+      .split('/').map(encodeURIComponent).join('/');
     const audioCopy = preparedAudio.slice();
     worker.postMessage({
-      type: 'run', id: jobId, modelId, variant,
-      backend: { device: backend.device, dtype: backend.dtype, label: backend.label },
-      localBase: localBase
-        ? 'file:///' + String(localBase).replace(/\\/g, '/').split('/').map(encodeURIComponent).join('/') + '/'
-        : null,
-      // v0.9.4: asyncify pair only — the plain wasm factory has no
-      // webgpuInit and broke every GPU session (see captions-core).
-      wasmPaths: {
-        mjs: new URL('./vendor/' + Caps.ORT_WASM_MJS, location.href).href,
-        wasm: new URL('./vendor/' + Caps.ORT_WASM_WASM, location.href).href,
-      },
-      audio: audioCopy.buffer,
-      langId: state.captionLang,
-      whisperLang: lang && lang.whisper ? lang.whisper : null,
-      prompt, durationMs,
+      type: 'run', id: jobId, lang: pack.lang,
+      wasmUrl: new URL('./vendor/tinyasr.wasm', location.href).href,
+      packUrl: fileUrl(ensured.packPath), vadUrl: fileUrl(ensured.vadPath),
+      audio: audioCopy.buffer, durationMs, context: context || '',
     }, [audioCopy.buffer]);
   });
-}
-
-// Back-compat for harness/debug: resolve backend only (load now happens
-// inside the worker during generateCaptions).
-async function loadWhisper(modelId) {
-  const { backend, variant } = await resolveCaptionBackend();
-  return { modelId, variant, backend };
 }
 
 async function generateCaptions(opts) {
@@ -6902,7 +6664,6 @@ async function generateCaptions(opts) {
   updateCaptionPanel();
   let succeeded = false;
   const transcribeT0 = performance.now();
-  const modelId = state.captionModel;
   startCaptionJob(0);
   try {
     setCaptionStage('downloading', 1, 'Reading audio…');
@@ -6916,23 +6677,33 @@ async function generateCaptions(opts) {
     }
     // v0.8.2 accuracy prep stays on the renderer (fast, bounded):
     // high-pass/gate/normalize. Load+transcribe go to the worker.
-    const prepared = Caps.prepareAudioForWhisper(decoded.audio);
-    const lang = Caps.LANGUAGES.find((l) => l.id === state.captionLang);
-    const prompt = Caps.buildInitialPrompt(state.captionLang, state.captionVocab);
+    const prepared = Caps.prepareAudioForTinyAsr(decoded.audio);
     if (captionJob && captionJob.cancelled) { const e = new Error('Captions cancelled — nothing was generated.'); e.code = 'cancelled'; throw e; }
-    const { probe, variant, backend } = await resolveCaptionBackend();
-    const localBase = whisperMock ? null
-      : await ensureCaptionModel(modelId, variant, backend, probe);
-    const allChunks = await runWhisperJob({
-      modelId, variant, backend, localBase,
-      preparedAudio: prepared.audio, lang, prompt, durationMs: decoded.durationMs,
-    });
-    const segments = Caps.tagCaptionSources(Caps.flagLowConfidence(Caps.dedupeSegments(
+    let allChunks;
+    if (tinyAsrMock) {
+      setCaptionStage('transcribing', 80, 'Transcribing on CPU (TinyASR English)…');
+      const mockOut = await Promise.race([
+        tinyAsrMock(prepared.audio),
+        new Promise((_, reject) => { if (captionJob) captionJob.reject = reject; }),
+      ]);
+      allChunks = Array.isArray(mockOut) ? mockOut : (mockOut && mockOut.chunks) || [];
+    } else {
+      const pack = Caps.TINYASR_PACK;
+      const ensured = await ensureTinyAsrPack(pack);
+      allChunks = await runTinyAsrJob({
+        pack, ensured, preparedAudio: prepared.audio, durationMs: decoded.durationMs,
+        context: [state.captionVocab, 'Glide', state.projectName || '']
+          .filter(Boolean).join(', '),
+      });
+    }
+    let segments = Caps.tagCaptionSources(Caps.flagLowConfidence(Caps.dedupeSegments(
       Caps.splitLongSegments(Caps.groupWordChunks(allChunks, state.duration), 42))),
       state.voiceovers, decoded.sources.some((x) => x !== 'voiceover'));
+    segments = Caps.applyVocabCorrections(segments,
+      [state.captionVocab, 'Glide'].filter(Boolean).join(', '));
     if (!segments.length) {
       const quiet = decoded.peak < 0.02;
-      setCaptionError(`Whisper heard no speech in this clip — peak level ${fmtDb(decoded.peak)}${quiet ? ' (very quiet)' : ''}. Tip: ${quiet ? 'speak closer to the mic / check the selected microphone in the Record sheet, ' : ''}try the Small model (recommended accuracy), or check the language setting matches your speech.`);
+      setCaptionError(`TinyASR heard no speech in this clip — peak level ${fmtDb(decoded.peak)}${quiet ? ' (very quiet)' : ''}. Tip: ${quiet ? 'speak closer to the mic / check the selected microphone in the Record sheet, ' : ''}captions are English-only — check the clip has clear English speech.`);
       setTranscribeProgress(100, 'No speech detected — see the Captions panel.');
       setStatus('Captions: no speech detected in this clip. Details + Retry are in the Captions panel.');
       return false;
@@ -6942,10 +6713,9 @@ async function generateCaptions(opts) {
     state.captionStale = false;
     state.captionsOn = true; $('captionsOn').checked = true;
     renderCaptionSegList();
-    clearCaptionFailure();
-    setTranscribeProgress(100, `Done — ${segments.length} caption segments in ${((performance.now() - transcribeT0) / 1000).toFixed(1)}s on ${captionDeviceLabel()}.`);
+    setTranscribeProgress(100, `Done — ${segments.length} caption segments in ${((performance.now() - transcribeT0) / 1000).toFixed(1)}s on CPU (TinyASR).`);
     $('captionNote').textContent =
-      `${segments.length} segments from ${captionModelLabel()} model on ${captionDeviceLabel()}, on-device.${segments.some((x) => x.lowConf) ? ' Amber lines look uncertain — please check those.' : ''} Edit any segment inline; no model is 100% accurate.`;
+      `${segments.length} segments from ${captionEngineLabel()} on CPU, on-device.${segments.some((x) => x.lowConf) ? ' Amber lines look uncertain — please check those.' : ''} Edit any segment inline; no model is 100% accurate.`;
     setStatus(`Captions generated: ${segments.length} segments from ${audioSourceLabel(decoded.sources)} — first line “${segments[0].text}” at ${fmtTime(segments[0].start)}, showing on the preview now.`);
     seek(Math.round((segments[0].start + segments[0].end) / 2));
     succeeded = true;
@@ -6956,12 +6726,9 @@ async function generateCaptions(opts) {
       setTranscribeProgress(0, 'Captions cancelled.');
       setStatus('Captions cancelled — app stayed responsive, nothing generated.');
     } else {
-      // Remember heavy-model failures so next launch suggests Small
-      // instead of silently repeating the same freeze/failure.
-      rememberCaptionFailure(modelId, state.captionDeviceActive, e.message);
       const fe = Caps.friendlyCaptionError(e.message);
       setCaptionError(`Captions failed: ${fe.friendly}`, fe.raw);
-      setTranscribeProgress(0, 'Transcription failed — error + Retry / Use Small / Use CPU in the Captions panel.');
+      setTranscribeProgress(0, 'Transcription failed — error + Retry in the Captions panel.');
       setStatus(`Captions failed: ${fe.friendly} Error + recovery buttons are in the Captions panel.`);
     }
     return false;
@@ -7048,70 +6815,24 @@ if ($('transcribeBtn')) $('transcribeBtn').addEventListener('click', () => gener
 
 if ($('captionRetryBtn')) $('captionRetryBtn').addEventListener('click', () => generateCaptions());
 if ($('captionCancelBtn')) $('captionCancelBtn').addEventListener('click', () => cancelCaptions());
-if ($('captionUseSmallBtn')) $('captionUseSmallBtn').addEventListener('click', () => {
-  state.captionModel = 'Xenova/whisper-small';
-  localStorage.setItem('glideCaptionModel', state.captionModel);
-  if ($('captionModel')) $('captionModel').value = state.captionModel;
-  clearCaptionFailure();
-  setStatus('Switched to Small model — generating captions…');
-  updateCaptionPanel(); refreshCaptionModelStatus();
-  generateCaptions();
-});
-if ($('captionUseCpuBtn')) $('captionUseCpuBtn').addEventListener('click', () => {
-  state.captionDevice = 'cpu';
-  localStorage.setItem('glideCaptionDevice', 'cpu');
-  if ($('captionDevice')) $('captionDevice').value = 'cpu';
-  state.captionDeviceActive = null; state.captionDeviceNote = null; state.captionDtypeLabel = null;
-  setStatus('Switched captions to CPU — generating…');
-  updateCaptionPanel(); refreshCaptionModelStatus();
-  generateCaptions();
-});
 if ($('captionAuto')) $('captionAuto').addEventListener('change', (e) => {
   state.captionAuto = e.target.checked;
   localStorage.setItem('glideCaptionAuto', state.captionAuto ? '1' : '0');
   setStatus(state.captionAuto ? 'Captions will auto-generate after recording/import.' : 'Auto-generate captions off — use Generate captions manually.');
   updateCaptionPanel();
 });
-if ($('captionLang')) $('captionLang').addEventListener('change', (e) => {
-  state.captionLang = e.target.value;
-  setStatus(`Caption language: ${e.target.selectedOptions[0].textContent}. Generate captions to apply.`);
-});
-if ($('captionModel')) $('captionModel').addEventListener('change', (e) => {
-  state.captionModel = Caps.normalizeCaptionModelId(e.target.value);
-  e.target.value = state.captionModel;
-  localStorage.setItem('glideCaptionModel', state.captionModel);
-  setStatus(`Whisper model: ${Caps.modelInfo(state.captionModel).label}. Only the variant for your device downloads, once.`);
-  updateCaptionPanel(); refreshCaptionModelStatus();
-});
-if ($('captionDevice')) $('captionDevice').addEventListener('change', (e) => {
-  state.captionDevice = Caps.normalizeCaptionDevice(e.target.value);
-  localStorage.setItem('glideCaptionDevice', state.captionDevice);
-  state.captionDeviceActive = null; state.captionDeviceNote = null; state.captionDtypeLabel = null;
-  updateCaptionDeviceStatus();
-  setStatus(state.captionDevice === 'cpu'
-    ? 'Captions will transcribe on CPU.'
-    : state.captionDevice === 'gpu'
-      ? 'Captions will try GPU (WebGPU) first, CPU fallback if unavailable.'
-      : 'Captions device Auto — GPU if available, else CPU.');
-  refreshCaptionModelStatus();
-});
-if ($('modelDownloadCancel')) $('modelDownloadCancel').addEventListener('click', async () => {
-  if (window.glideAPI.modelCancel) await window.glideAPI.modelCancel(state.captionModel).catch(() => {});
-  setStatus('Cancelling model download — partial file kept, Generate resumes it.');
-});
-if ($('captionModelDelete')) $('captionModelDelete').addEventListener('click', async () => {
-  const info = Caps.modelInfo(state.captionModel);
+if ($('tinyAsrDelete')) $('tinyAsrDelete').addEventListener('click', async () => {
+  const pack = Caps.TINYASR_PACK;
   const ok = window.glideAPI.confirmDialog ? await window.glideAPI.confirmDialog({
-    title: `Delete ${info.label} model?`,
-    message: `Delete all downloaded ${info.label} Whisper variants from this PC? Captions will need to download the selected variant again next time.`,
-    confirmLabel: 'Delete model',
+    title: `Delete TinyASR ${pack.label} pack?`,
+    message: `Delete the downloaded TinyASR ${pack.label} language pack from this PC? Captions will download it again (~${pack.sizeMB} MB) next time.`,
+    confirmLabel: 'Delete pack',
   }) : false;
-  if (!ok || !window.glideAPI.modelDelete) return;
-  const res = await window.glideAPI.modelDelete(state.captionModel).catch((e) => ({ ok: false, error: e.message }));
-  if (res && res.ok) {
-      setStatus(`${info.label} model deleted (${Caps.formatModelBytes(res.deletedBytes)} freed).`);
-  } else setStatus(`Could not delete ${info.label} model: ${(res && res.error) || 'unknown error'}`);
-  refreshCaptionModelStatus();
+  if (!ok || !window.glideAPI.tinyAsrDelete) return;
+  const res = await window.glideAPI.tinyAsrDelete(pack.lang).catch((e) => ({ ok: false, error: e.message }));
+  if (res && res.ok) setStatus(`TinyASR ${pack.label} pack deleted (${Caps.formatModelBytes(res.deletedBytes)} freed).`);
+  else setStatus(`Could not delete TinyASR pack: ${(res && res.error) || 'unknown error'}`);
+  refreshTinyAsrStatus();
 });
 if ($('captionVocab')) $('captionVocab').addEventListener('change', (e) => {
   state.captionVocab = e.target.value.trim();
@@ -7540,8 +7261,8 @@ window.__glide = { state, seek, rebuildMotion, resetTimeline, render, importVide
   applyPreset, applyDefaultPreset, saveCurrentPreset, renderPresetList,
   importMusicFile, deleteMusic, deleteVoiceover, setVoiceoverFromBlob,
   startVoiceoverRecording, stopVoiceoverRecording, renderAudioBlocks, syncAudioPanel,
-  currentSpeechRegions, updateAudioTrackPlayback, locateTrackFile, verifyAudioTrackMedia, deleteSelected, duplicateSelected, isTypingTarget, openExportDialog, closeExportDialog, renderExportDialog, probeWebGpu, loadWhisper, isProjectDirty, autosaveTick, maybeAutoGenerateCaptions, refreshCaptionAudioInfo, decodeCaptionAudio, afterVoiceoverCaptionChange, scheduleClickSound, updateCaptionPanel, setCaptionError, refreshCaptionModelStatus, confirmExtraModelDownload,
-  setWhisperMock: (fn) => { whisperMock = fn; },
+  currentSpeechRegions, updateAudioTrackPlayback, locateTrackFile, verifyAudioTrackMedia, deleteSelected, duplicateSelected, isTypingTarget, openExportDialog, closeExportDialog, renderExportDialog, isProjectDirty, autosaveTick, maybeAutoGenerateCaptions, refreshCaptionAudioInfo, decodeCaptionAudio, afterVoiceoverCaptionChange, scheduleClickSound, updateCaptionPanel, setCaptionError, refreshTinyAsrStatus,
+  setTinyAsrMock: (fn) => { tinyAsrMock = fn; },
   cancelCaptions, setCaptionStage, startCaptionJob, endCaptionJob,
   get captionJob() { return captionJob; },
   get pauseClock() { return pauseClock; }, get recPaused() { return recPaused; },
@@ -7576,8 +7297,8 @@ if (params.get('shot')) {
   if (params.get('shotCaptions')) {
     document.querySelector('[data-rail="captions"]').click();
     state.captionSegments = [
-      { id: 0, start: 0, end: 2400, text: 'Bhai ye plugin bahut sahi hai' },
-      { id: 1, start: 2400, end: 4800, text: 'pehle track ko mute karo phir export kar do', lowConf: true },
+      { id: 0, start: 0, end: 2400, text: 'This plugin is really good' },
+      { id: 1, start: 2400, end: 4800, text: 'mute the first track, then export it', lowConf: true },
     ];
     state.captionVocab = 'Ableton, Serum';
     if ($('captionVocab')) $('captionVocab').value = state.captionVocab;
@@ -7593,21 +7314,18 @@ if (params.get('shot')) {
     document.querySelector('[data-rail="captions"]').click();
     state.sourceKind = 'recording'; state.audioSources = ['mic'];
     state.captionAudioInfo = { status: 'detected', sources: ['mic'], durationMs: 32000, peak: 0.008, rms: 0.001 };
-    setCaptionError('Whisper heard no speech in this clip — peak level -42 dBFS (very quiet). Tip: speak closer to the mic / check the selected microphone in the Record sheet, try the Small model (recommended accuracy), or check the language setting matches your speech.');
+    setCaptionError('TinyASR heard no speech in this clip — peak level -42 dBFS (very quiet). Tip: speak closer to the mic / check the selected microphone in the Record sheet.');
     setTranscribeProgress(100, 'No speech detected — see the Captions panel.');
   }
   if (params.get('shotModelDownload')) {
     document.querySelector('[data-rail="captions"]').click();
-    state.captionModel = 'Xenova/whisper-medium';
-    if ($('captionModel')) $('captionModel').value = state.captionModel;
     const applyShot = () => {
-      const box = $('captionModelStatus');
-      if (box) box.textContent = 'Medium has a partial download (612 MB kept). Generate resumes it instead of restarting.';
+      const box = $('tinyAsrStatus');
+      if (box) box.textContent = 'TinyASR English pack has a partial download (12 MB kept). Generate resumes it instead of restarting.';
       setModelDownloadUI(true);
-      setTranscribeProgress(42, 'Downloading Medium GPU fp32+q4 once… 612 MB / 1.90 GB (32%) · 18.4 MB/s · ETA 70s · onnx/encoder_model.onnx');
+      setTranscribeProgress(42, 'Downloading TinyASR English pack once… 12 MB / 35 MB (34%) · 4.2 MB/s · ETA 6s');
       const panel = $('panel');
       if (panel) panel.scrollTop = 620;
-      if ($('captionModelDelete')) $('captionModelDelete').disabled = false;
     };
     applyShot(); setTimeout(applyShot, 1200);
   }
@@ -7615,12 +7333,10 @@ if (params.get('shot')) {
     document.querySelector('[data-rail="captions"]').click();
     state.sourceKind = 'recording'; state.audioSources = ['mic'];
     state.captionAudioInfo = { status: 'detected', sources: ['mic'], durationMs: 32000, peak: 0.42, rms: 0.08 };
-    state.captionModel = 'Xenova/whisper-medium';
-    if ($('captionModel')) $('captionModel').value = state.captionModel;
     state.transcribing = true;
     startCaptionJob(32);
     captionJob.startedAt = Date.now() - 47000;
-    setCaptionStage('loading', 80, 'Loading Medium into GPU (fp32 encoder + q4 decoder (no shader-f16))…');
+    setCaptionStage('loading', 80, 'Loading TinyASR English pack…');
     updateCaptionPanel();
     const panel = $('panel'); if (panel) panel.scrollTop = 620;
   }
@@ -7628,7 +7344,7 @@ if (params.get('shot')) {
     state.annotations = [
       Ann.normalize({ id: 'shot-blur', type: 'blur', start: 2400, end: 6800, x: 0.6, y: 0.14, w: 0.3, h: 0.2, blur: 20, shape: 'rect', blurStyle: 'blur', entry: 'none' }, state.duration),
       Ann.normalize({ id: 'shot-arrow', type: 'arrow', start: 2400, end: 6800, x: 0.3, y: 0.66, x2: 0.56, y2: 0.42, color: '#ffd23c', width: 8, direction: 'upRight', entry: 'none' }, state.duration),
-      Ann.normalize({ id: 'shot-text', type: 'text', start: 2400, end: 6800, x: 0.28, y: 0.74, w: 0.44, h: 0.13, text: 'plugin yahi hai, dekho', fontSize: 36, color: '#ffffff', bg: true, entry: 'none' }, state.duration),
+      Ann.normalize({ id: 'shot-text', type: 'text', start: 2400, end: 6800, x: 0.28, y: 0.74, w: 0.44, h: 0.13, text: 'the plugin is right here', fontSize: 36, color: '#ffffff', bg: true, entry: 'none' }, state.duration),
     ];
     seek(3400);
     selectAnnotation(state.annotations[2], false);
@@ -7724,7 +7440,7 @@ paintAllRanges();
 syncExportOptUI();
 renderCaptionSegList();
 updateCaptionPanel();
-refreshCaptionModelStatus();
+refreshTinyAsrStatus();
 savedProjectSignature = currentSignature();
 refreshDirtyUI();
 refreshRecent();

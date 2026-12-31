@@ -1,10 +1,7 @@
-// v0.16.2: GPU model download "cancelled" bug.
-// CPU q8 was cached on the user's PC; the GPU fp32+q4 variant needed a
-// fresh ~590 MB download and every failure was reported as
-// "model download cancelled" even when the user never cancelled.
-// These tests pin: exact GPU file list/allowlist/caps, opaque-redirect
-// fallback, blocked-host naming, user-cancel-only classification,
-// 416 resume handling, stall naming, and honest combined errors.
+// Pack download "cancelled" bug class: failures must never be reported
+// as "download cancelled" when the user never cancelled. These tests
+// pin: exact allowlist, opaque-redirect fallback, blocked-host naming,
+// user-cancel-only classification, 416 resume, stall naming.
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -16,9 +13,8 @@ const Store = require('../src/model-store');
 const { createDownloader, parseContentRange } = require('../src/model-download');
 
 function tmpDir() { return fs.mkdtempSync(path.join(os.tmpdir(), 'glide-dl-')); }
-const SMALL = 'Xenova/whisper-small';
-const ENC = 'onnx/encoder_model.onnx';
-const ENC_URL = Store.modelDownloadUrl(SMALL, ENC);
+const ENC = 'en-ru-uk.tzf.gz';
+const ENC_URL = Store.TINYASR_DOWNLOAD_URLS[0];
 
 function fakeResponse({ status = 200, body = Buffer.alloc(0), headers = {}, type } = {}) {
   const map = new Map(Object.entries(headers).map(([k, v]) => [k.toLowerCase(), String(v)]));
@@ -51,30 +47,13 @@ function fakeHttps(routes) {
   };
 }
 
-test('GPU fp32+q4 file list is allowlisted and fits caps (Small, GTX 1650 variant)', () => {
-  const files = Store.MODEL_FILES_BY_VARIANT['gpu-fp32'];
-  assert.deepEqual(files, [
-    'config.json', 'generation_config.json', 'preprocessor_config.json',
-    'tokenizer.json', 'tokenizer_config.json',
-    'onnx/encoder_model.onnx', 'onnx/decoder_model_merged_q4.onnx',
-  ]);
-  // Real Hugging Face linked sizes observed 2026-12-30.
-  const linked = {
-    'config.json': 2232, 'generation_config.json': 3837,
-    'preprocessor_config.json': 339, 'tokenizer.json': 2480466,
-    'tokenizer_config.json': 282683,
-    'onnx/encoder_model.onnx': 352839389,
-    'onnx/decoder_model_merged_q4.onnx': 233230238,
-  };
-  let total = 0;
-  for (const rel of files) {
-    assert.ok(Store.isAllowedModelDownloadUrl(Store.modelDownloadUrl(SMALL, rel)), rel);
-    assert.ok(linked[rel] <= Store.fileCapBytes(SMALL, 'gpu-fp32', rel),
-      `${rel} ${linked[rel]} <= cap ${Store.fileCapBytes(SMALL, 'gpu-fp32', rel)}`);
-    total += linked[rel];
+test('TinyASR English pack + VAD are the only allowlisted downloads', () => {
+  assert.equal(Store.TINYASR_DOWNLOAD_URLS.length, 2);
+  for (const url of Store.TINYASR_DOWNLOAD_URLS) {
+    assert.ok(Store.isAllowedModelDownloadUrl(url), url);
   }
-  assert.ok(total <= Store.variantCapBytes(SMALL, 'gpu-fp32'), `total ${total}`);
-  // Redirect hosts HF actually uses for these files.
+  assert.equal(Store.isAllowedModelDownloadUrl(
+    'https://huggingface.co/TelegramMessenger/TinyASR/resolve/main/models/hi-mr-ur.tzf.gz'), false);
   for (const host of ['us.aws.cdn.hf.co', 'eu.aws.cdn.hf.co',
     'cdn-lfs.huggingface.co', 'cas-bridge.xethub.hf.co', 'huggingface.co']) {
     assert.equal(Store.isAllowedModelRedirectUrl(`https://${host}/x`), true, host);
@@ -84,7 +63,7 @@ test('GPU fp32+q4 file list is allowlisted and fits caps (Small, GTX 1650 varian
 
 test('opaque redirect from fetch falls back to https and succeeds', async () => {
   const dir = tmpDir();
-  const dest = path.join(dir, 'encoder_model.onnx');
+  const dest = path.join(dir, 'en-ru-uk.tzf.gz');
   const payload = Buffer.alloc(2048, 9);
   const dl = createDownloader({
     fetchImpl: async () => fakeResponse({ status: 0, type: 'opaqueredirect' }),
@@ -109,7 +88,7 @@ test('blocked redirect host is named, never called cancelled', async () => {
   await assert.rejects(
     dl.downloadFile(ENC_URL, path.join(dir, 'x.onnx'), { rel: ENC }),
     (e) => e.code === 'blocked-redirect' &&
-      /encoder_model\.onnx/.test(e.message) && /evil\.example/.test(e.message) &&
+      /en-ru-uk\.tzf\.gz/.test(e.message) && /evil\.example/.test(e.message) &&
       !/cancelled/.test(e.message));
 });
 
@@ -122,7 +101,7 @@ test('network abort is not mislabelled cancelled; error names file + both transp
   await assert.rejects(
     dl.downloadFile(ENC_URL, path.join(dir, 'x.onnx'), { rel: ENC }),
     (e) => e.code === 'download-failed' &&
-      /encoder_model\.onnx/.test(e.message) &&
+      /en-ru-uk\.tzf\.gz/.test(e.message) &&
       /net\.fetch: huggingface\.co: The operation was aborted/.test(e.message) &&
       /https:/.test(e.message) && !/cancelled/.test(e.message));
 });
@@ -144,7 +123,7 @@ test('only a real user signal abort reports cancelled', async () => {
 
 test('416 with complete partial promotes it without re-download', async () => {
   const dir = tmpDir();
-  const dest = path.join(dir, 'encoder_model.onnx');
+  const dest = path.join(dir, 'en-ru-uk.tzf.gz');
   const payload = Buffer.alloc(4096, 3);
   fs.writeFileSync(dest + '.part', payload);
   let calls = 0;
@@ -166,7 +145,7 @@ test('416 with complete partial promotes it without re-download', async () => {
 
 test('416 with oversize partial discards it and restarts clean', async () => {
   const dir = tmpDir();
-  const dest = path.join(dir, 'encoder_model.onnx');
+  const dest = path.join(dir, 'en-ru-uk.tzf.gz');
   fs.writeFileSync(dest + '.part', Buffer.alloc(9999, 4));
   const payload = Buffer.alloc(1024, 5);
   let calls = 0;
@@ -189,7 +168,7 @@ test('416 with oversize partial discards it and restarts clean', async () => {
 
 test('resume appends only at the verified offset', async () => {
   const dir = tmpDir();
-  const dest = path.join(dir, 'encoder_model.onnx');
+  const dest = path.join(dir, 'en-ru-uk.tzf.gz');
   const full = Buffer.alloc(3000, 7);
   fs.writeFileSync(dest + '.part', full.subarray(0, 1000));
   const dl = createDownloader({
@@ -208,7 +187,7 @@ test('resume appends only at the verified offset', async () => {
 
 test('stalled body is named stalled, partial kept, not cancelled', async () => {
   const dir = tmpDir();
-  const dest = path.join(dir, 'encoder_model.onnx');
+  const dest = path.join(dir, 'en-ru-uk.tzf.gz');
   const dl = createDownloader({
     fetchImpl: async () => ({
       status: 200, ok: true,

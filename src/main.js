@@ -3,7 +3,7 @@ const path = require('path');
 const fs = require('fs');
 const os = require('os');
 const { spawn } = require('child_process');
-const modelStore = require('./model-store');
+const tinyAsrStore = require('./tinyasr-store');
 const { createDownloader } = require('./model-download');
 const projectMedia = require('./project-media');
 const { glidePathFromArgv } = require('./file-assoc');
@@ -12,10 +12,6 @@ const bugReport = require('./report');
 const updateCore = require('./update');
 const updateDownload = require('./update-download');
 
-// v0.9 WebGPU Whisper: Chromium ships WebGPU on Windows, but the adapter
-// can be blocklisted on some GPU/driver combos (e.g. GTX 1650). The unsafe
-// flag exposes it anyway; renderer falls back to CPU on any failure.
-try { app.commandLine.appendSwitch('enable-unsafe-webgpu'); } catch (_) {}
 let win = null;
 let overlayWin = null;
 let overlayState = null; // { startedAt, micOn } while recording
@@ -1475,72 +1471,50 @@ app.whenReady().then(() => {
   });
 
 
-  // ---- Whisper model cache/download (v0.9.2) ----
-  // ONE canonical directory is shared by main (download + manifest) and
-  // renderer/transformers.js (env.localModelPath). The renderer probes
-  // shader-f16 first and requests exactly one variant. Extra variants are
-  // never fetched by a silent retry cascade: renderer confirms first.
+  // ---- TinyASR English pack cache/download ----
   const modelsBase = () => process.env.GLIDE_MODELS_DIR || path.join(app.getPath('userData'), 'models');
-  const modelDownloads = new Map(); // key -> {controller, promise}
-
-  // v0.16.2: downloader extracted to src/model-download.js (testable).
-  // net.fetch first (system proxy/certs), https fallback; "cancelled"
-  // is reported only on a real user cancel — see that file's header.
   const modelDownloader = createDownloader({
+
     fetchImpl: (url, opts) => net.fetch(url, opts),
   });
   const downloadFile = modelDownloader.downloadFile;
-
-  handleMain('glide:model-status', (_e, arg) => {
+  // Renderer sends only 'en'; pack files, URLs and caps are allowlisted
+  // in tinyasr-store.js / model-store.js.
+  const tinyAsrDownloads = new Map(); // lang -> {controller, promise}
+  handleMain('glide:tinyasr-status', (_e, arg) => {
     try {
       const base = modelsBase();
-      if (arg && arg.modelId) {
-        if (!modelStore.validModelId(arg.modelId)) return { ok: false, error: 'unknown model id' };
-        return modelStore.inspectModel(base, arg.modelId);
+      if (arg && arg.lang) {
+        if (!tinyAsrStore.validLang(arg.lang)) return { ok: false, error: 'unknown TinyASR language' };
+        return tinyAsrStore.inspectPack(base, arg.lang);
       }
-      return modelStore.inspectAll(base);
+      return tinyAsrStore.inspectAll(base);
     } catch (e) { return { ok: false, error: e.message }; }
   });
-  handleMain('glide:model-delete', (_e, arg) => {
+  handleMain('glide:tinyasr-delete', (_e, arg) => {
     try {
-      const id = arg && arg.modelId;
-      if (!modelStore.validModelId(id)) return { ok: false, error: 'unknown model id' };
-      for (const [key, active] of modelDownloads) {
-        if (key.startsWith(String(id) + '|')) active.controller.abort();
-      }
-      return modelStore.deleteModel(modelsBase(), id);
+      const lang = arg && arg.lang;
+      if (!tinyAsrStore.validLang(lang)) return { ok: false, error: 'unknown TinyASR language' };
+      const active = tinyAsrDownloads.get(lang);
+      if (active) active.controller.abort();
+      return tinyAsrStore.deletePack(modelsBase(), lang);
     } catch (e) { return { ok: false, error: e.message }; }
   });
-  handleMain('glide:model-cancel', (_e, arg) => {
-    if (arg && arg.modelId && !modelStore.validModelId(arg.modelId)) {
-      return { ok: false, error: 'unknown model id' };
-    }
+  handleMain('glide:tinyasr-cancel', (_e, arg) => {
     let cancelled = 0;
-    for (const [key, active] of modelDownloads) {
-      if (!arg || !arg.modelId || key.startsWith(String(arg.modelId) + '|')) {
-        active.controller.abort(); cancelled++;
-      }
+    for (const [lang, active] of tinyAsrDownloads) {
+      if (!arg || !arg.lang || arg.lang === lang) { active.controller.abort(); cancelled++; }
     }
     return { ok: true, cancelled };
   });
-  handleMain('glide:model-ensure', async (_e, arg) => {
-    const modelId = arg && typeof arg === 'object' ? arg.modelId : arg;
-    const rawVariant = arg && typeof arg === 'object' ? arg.variant : undefined;
-    if (rawVariant !== undefined && rawVariant !== null && rawVariant !== '' &&
-        !modelStore.isValidVariant(rawVariant)) {
-      return { ok: false, error: 'unknown model variant', path: modelsBase() };
-    }
-    const variant = modelStore.normalizeVariant(rawVariant);
-    const id = String(modelId || '');
-    if (!modelStore.validModelId(id)) {
-      return { ok: false, error: 'unknown model id', path: modelsBase(), variant };
-    }
-    const key = `${id}|${variant}`;
-    if (modelDownloads.has(key)) return modelDownloads.get(key).promise;
+  handleMain('glide:tinyasr-ensure', async (_e, arg) => {
+    const lang = arg && typeof arg === 'object' ? arg.lang : arg;
+    if (!tinyAsrStore.validLang(lang)) return { ok: false, error: 'unknown TinyASR language' };
+    if (tinyAsrDownloads.has(lang)) return tinyAsrDownloads.get(lang).promise;
     const controller = new AbortController();
     const promise = (async () => {
       try {
-        return await modelStore.ensureModel(modelsBase(), id, variant, {
+        return await tinyAsrStore.ensurePack(modelsBase(), lang, {
           signal: controller.signal,
           download: downloadFile,
           onProgress: (p) => {
@@ -1549,12 +1523,12 @@ app.whenReady().then(() => {
         });
       } catch (e) {
         return { ok: false, error: e.message, cancelled: !!(e && e.code === 'user-cancelled'),
-          path: modelsBase(), variant, status: modelStore.inspectModel(modelsBase(), id) };
+          lang, status: tinyAsrStore.inspectPack(modelsBase(), lang) };
       } finally {
-        modelDownloads.delete(key);
+        tinyAsrDownloads.delete(lang);
       }
     })();
-    modelDownloads.set(key, { controller, promise });
+    tinyAsrDownloads.set(lang, { controller, promise });
     return promise;
   });
 

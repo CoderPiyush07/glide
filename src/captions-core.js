@@ -3,7 +3,7 @@
 // No dependencies. All segment times are integer milliseconds.
 //
 // Input chunks for normalizeSegments come in two explicit shapes:
-//   { timestamp: [startSec, endSec], text }  — transformers.js Whisper output,
+//   { timestamp: [startSec, endSec], text }  — TinyASR word output,
 //                                              seconds, endSec may be null
 //   { start, end, text }                     — already in milliseconds
 // The presence of a timestamp array selects seconds; otherwise ms is assumed.
@@ -20,14 +20,10 @@
   var MIN_SPLIT_MS = 600;         // shortest piece splitLongSegments aims for
   var DEFAULT_MAX_CHARS = 42;
 
-  // transformers.js Whisper language names. Hinglish (Hindi in Latin script,
-  // code-switched with English) transcribes best with the Hindi model prompt,
-  // so 'hi' covers both. 'auto' passes no language and lets Whisper detect.
-  var LANGUAGES = Object.freeze([
-    Object.freeze({ id: 'auto', label: 'Auto detect', whisper: null }),
-    Object.freeze({ id: 'hi', label: 'Hindi / Hinglish', whisper: 'hindi' }),
-    Object.freeze({ id: 'en', label: 'English', whisper: 'english' }),
-  ]);
+  // TinyASR English only (Telegram): one ~35 MB pack, CPU-only, word
+  // timestamps built in. No language picker, no other engine.
+  var TINYASR_PACK = Object.freeze({ lang: 'en', label: 'English', file: 'en-ru-uk.tzf.gz', sizeMB: 35 });
+  function tinyAsrPackForLang() { return TINYASR_PACK; }
 
   function isFiniteNumber(v) {
     return typeof v === 'number' && Number.isFinite(v);
@@ -226,11 +222,11 @@
     return ints;
   }
 
-  // Mix channels down to mono and resample to 16kHz (what Whisper expects)
+  // Mix channels down to mono and resample to 16kHz (what TinyASR expects)
   // with linear interpolation. Channels are averaged sample-wise (shorter
   // channels are zero-padded to the longest), NaN samples count as silence,
   // and output is clamped to [-1, 1]. Note linear interpolation has no
-  // anti-alias filter; that is the specified trade-off and Whisper is
+  // anti-alias filter; that is the specified trade-off and TinyASR is
   // tolerant of it. Returns an empty Float32Array for no/invalid input.
   function mixToMono16k(channels, sampleRate) {
     if (!Array.isArray(channels) || !channels.length) return new Float32Array(0);
@@ -276,111 +272,9 @@
     return String(minutes).padStart(2, '0') + ':' + String(seconds).padStart(2, '0');
   }
 
-  // ---------- v0.8.2 accuracy pass ----------
-  // Model catalogue. Sizes are the real q8 download (encoder + merged
-  // decoder + tokenizer/config) measured from the Xenova repos.
-  // sizeMB = CPU q8 download; gpuSizeMB = WebGPU fp16-encoder + q4-decoder (fp32-encoder fallback is larger)
-  // download (measured from the Xenova repos, rounded).
-  var MODELS = Object.freeze([
-    Object.freeze({ id: 'Xenova/whisper-tiny', label: 'Tiny', sizeMB: 42, gpuSizeMB: 40, gpuFp32SizeMB: 61, gpuFp32FullSizeMB: 76, note: 'fastest, most mistakes' }),
-    Object.freeze({ id: 'Xenova/whisper-base', label: 'Base', sizeMB: 80, gpuSizeMB: 90, gpuFp32SizeMB: 164, gpuFp32FullSizeMB: 210, note: 'recommended default' }),
-    Object.freeze({ id: 'Xenova/whisper-small', label: 'Small', sizeMB: 252, gpuSizeMB: 320, gpuFp32SizeMB: 590, gpuFp32FullSizeMB: 760, note: 'better accuracy, slower on CPU' }),
-    Object.freeze({ id: 'Xenova/whisper-medium', label: 'Medium', sizeMB: 740, gpuSizeMB: 1035, gpuFp32SizeMB: 1900, gpuFp32FullSizeMB: 2450, note: 'expert/heavy — best accuracy, needs lots of VRAM, GPU recommended' }),
-  ]);
-  var DEFAULT_MODEL = 'Xenova/whisper-base';
-  // v0.16.1: a model id from a project file / localStorage may only ever
-  // resolve through this allowlist (short name or full id); anything else
-  // (path traversal, URL, arbitrary HF repo) falls back to the default.
-  var MODEL_ALIASES = Object.freeze({
-    tiny: 'Xenova/whisper-tiny', base: 'Xenova/whisper-base',
-    small: 'Xenova/whisper-small', medium: 'Xenova/whisper-medium',
-    'Xenova/whisper-tiny': 'Xenova/whisper-tiny',
-    'Xenova/whisper-base': 'Xenova/whisper-base',
-    'Xenova/whisper-small': 'Xenova/whisper-small',
-    'Xenova/whisper-medium': 'Xenova/whisper-medium',
-  });
-  function normalizeCaptionModelId(v) {
-    return (typeof v === 'string' && MODEL_ALIASES[v]) ? MODEL_ALIASES[v] : DEFAULT_MODEL;
-  }
-
-  // ---- v0.9 GPU (WebGPU) vs CPU (WASM) ----
-  var CAPTION_DEVICES = Object.freeze(['auto', 'gpu', 'cpu']);
-  function normalizeCaptionDevice(pref) {
-    var v = String(pref || 'auto').trim().toLowerCase();
-    return CAPTION_DEVICES.indexOf(v) === -1 ? 'auto' : v;
-  }
-  // transformers.js device + dtype per backend. WebGPU Whisper prefers an
-  // fp16 encoder + q4 merged decoder, BUT many GPUs (GTX 1650 / Turing via
-  // Dawn) do not expose the WebGPU 'shader-f16' feature and ORT then throws
-  // "The device (webgpu) does not support fp16." (v0.9.0 bug on Piyush's PC).
-  // Those cards run the fp32 encoder fine. Retry chain on GPU is therefore
-  // fp16+q4 -> fp32+q4 -> fp32+fp32, and only then CPU q8. File mapping in
-  // transformers.js: dtype 'fp32' -> encoder_model.onnx /
-  // decoder_model_merged.onnx (no suffix), 'fp16' -> *_fp16.onnx,
-  // 'q4' -> *_q4.onnx. All variants exist in the Xenova whisper repos.
-  var GPU_VARIANTS = Object.freeze({
-    'gpu': Object.freeze({ variant: 'gpu', dtype: Object.freeze({ encoder_model: 'fp16', decoder_model_merged: 'q4' }),
-      label: 'fp16 encoder + q4 decoder', files: Object.freeze(['onnx/encoder_model_fp16.onnx', 'onnx/decoder_model_merged_q4.onnx']) }),
-    'gpu-fp32': Object.freeze({ variant: 'gpu-fp32', dtype: Object.freeze({ encoder_model: 'fp32', decoder_model_merged: 'q4' }),
-      label: 'fp32 encoder + q4 decoder (no shader-f16)', files: Object.freeze(['onnx/encoder_model.onnx', 'onnx/decoder_model_merged_q4.onnx']) }),
-    'gpu-fp32full': Object.freeze({ variant: 'gpu-fp32full', dtype: Object.freeze({ encoder_model: 'fp32', decoder_model_merged: 'fp32' }),
-      label: 'fp32 encoder + fp32 decoder (no shader-f16)', files: Object.freeze(['onnx/encoder_model.onnx', 'onnx/decoder_model_merged.onnx']) }),
-  });
-  // Ordered GPU dtype variants to try. fp16Supported: true/false from
-  // adapter.features.has('shader-f16'), or null/undefined when unknown
-  // (probe unavailable) — unknown tries fp16 first and falls through.
-  function gpuVariantChain(fp16Supported) {
-    return fp16Supported === false
-      ? ['gpu-fp32', 'gpu-fp32full']
-      : ['gpu', 'gpu-fp32', 'gpu-fp32full'];
-  }
-  function whisperBackendForVariant(variant) {
-    if (variant && GPU_VARIANTS[variant]) {
-      var g = GPU_VARIANTS[variant];
-      return { device: 'webgpu', variant: g.variant, dtype: { encoder_model: g.dtype.encoder_model, decoder_model_merged: g.dtype.decoder_model_merged }, label: g.label, files: g.files.slice() };
-    }
-    return { device: 'wasm', variant: 'cpu', dtype: 'q8', label: 'q8 model on CPU',
-      files: ['onnx/encoder_model_quantized.onnx', 'onnx/decoder_model_merged_quantized.onnx'] };
-  }
-  function whisperBackend(device, fp16Supported) {
-    if (device !== 'webgpu') return whisperBackendForVariant('cpu');
-    return whisperBackendForVariant(gpuVariantChain(fp16Supported)[0]);
-  }
-  function isFp16Error(message) {
-    return /fp16|shader-f16/i.test(String(message || ''));
-  }
-  // pref: 'auto'|'gpu'|'cpu'; gpuAvailable: adapter probe result.
-  // -> { device:'webgpu'|'wasm', fellBack:bool, reason }
-  function resolveCaptionDevice(pref, gpuAvailable) {
-    var p = normalizeCaptionDevice(pref);
-    if (p === 'cpu') return { device: 'wasm', fellBack: false, reason: 'CPU selected' };
-    if (gpuAvailable) return { device: 'webgpu', fellBack: false, reason: 'WebGPU adapter found' };
-    return { device: 'wasm', fellBack: true,
-      reason: p === 'gpu' ? 'GPU selected but no WebGPU adapter — using CPU' : 'No WebGPU adapter — using CPU' };
-  }
-
-  function modelVariantSizeMB(modelId, variant) {
-    var m = modelInfo(modelId);
-    if (variant === 'gpu') return m.gpuSizeMB;
-    if (variant === 'gpu-fp32') return m.gpuFp32SizeMB;
-    if (variant === 'gpu-fp32full') return m.gpuFp32FullSizeMB;
-    return m.sizeMB;
-  }
-  // Exactly one variant is chosen before any download. On Turing/no-f16
-  // that is gpu-fp32; the CPU quantized files are not part of the plan.
-  function initialWhisperVariant(device, fp16Supported) {
-    return device === 'webgpu' ? gpuVariantChain(fp16Supported)[0] : 'cpu';
-  }
-  // A fallback may run silently only when its files are already cached.
-  // Otherwise it would start another large download, so user confirmation
-  // is required. This is the v0.9.2 fix for Medium cascading GPU -> full
-  // fp32 -> CPU quantized downloads without telling Piyush.
-  function fallbackDownloadDecision(status, variant) {
-    var info = status && status.variants && status.variants[variant];
-    if (info && info.complete) return { action: 'use-cached', variant: variant, missingBytes: 0 };
-    return { action: 'confirm-download', variant: variant,
-      missingBytes: info ? info.missingBytes : null };
-  }
+  // Audio prep for TinyASR: it has its own Silero VAD, so no noise gate
+  // (a gate ducks quiet word onsets and hurt it).
+  // Just an 80Hz high-pass + loudness normalize to the same target.
   function formatModelBytes(bytes) {
     var n = Number(bytes) || 0;
     if (n >= 1e9) return (n / 1e9).toFixed(2) + ' GB';
@@ -388,78 +282,24 @@
     if (n >= 1e3) return Math.round(n / 1e3) + ' KB';
     return Math.round(n) + ' B';
   }
-  function modelInfo(modelId) {
-    for (var i = 0; i < MODELS.length; i++) if (MODELS[i].id === modelId) return MODELS[i];
-    return MODELS[1];
-  }
-
-  // Whisper initial prompt: biases spelling/style toward Hinglish (Hindi in
-  // Roman script mixed with English) and toward the user's own names/terms.
-  // Kept short — Whisper only conditions on the last ~224 prompt tokens and
-  // long prompts can leak into the transcript.
-  function buildInitialPrompt(langId, vocab) {
-    var parts = [];
-    if (langId === 'hi' || langId === 'auto' || !langId) {
-      parts.push('Hinglish speech hai, Hindi words Roman script mein aur English words English mein. ' +
-        'Jaise: bhai ye plugin bahut sahi hai, pehle track ko mute karo phir export kar do.');
-    } else {
-      parts.push('Clear English speech about screen recording and video editing.');
-    }
-    var terms = cleanText(vocab || '');
-    if (terms) parts.push('Names and terms: ' + terms.slice(0, 300) + '.');
-    return parts.join(' ');
-  }
-
-  // Audio prep for Whisper: 80Hz one-pole high-pass (kills rumble/handling
-  // noise), light noise gate (frames far below the speech level are ducked,
-  // never hard-muted, so quiet word onsets survive), then loudness
-  // normalization toward a target RMS with a peak ceiling. Whisper was
-  // trained on roughly -16 LUFS-ish speech; very quiet or clipped input is
-  // a common cause of simple-word mistakes. Input is mono 16k Float32.
-  function prepareAudioForWhisper(input) {
+  function prepareAudioForTinyAsr(input) {
     if (!input || !input.length) {
       return { audio: new Float32Array(0), peakBefore: 0, rmsBefore: 0, peakAfter: 0, rmsAfter: 0, gainDb: 0 };
     }
-    var n = input.length;
-    var out = new Float32Array(n);
-    // High-pass: y[i] = a*(y[i-1] + x[i] - x[i-1]), a for ~80Hz at 16k.
-    var a = 0.969;
-    var prevX = 0, prevY = 0, peakBefore = 0, sumBefore = 0;
+    var n = input.length, out = new Float32Array(n);
+    var a = 0.969, prevX = 0, prevY = 0, peakBefore = 0, sumBefore = 0;
     for (var i = 0; i < n; i++) {
       var x = Number(input[i]) || 0;
       var y = a * (prevY + x - prevX);
-      prevX = x; prevY = y;
-      out[i] = y;
+      prevX = x; prevY = y; out[i] = y;
       var ax = Math.abs(x);
       if (ax > peakBefore) peakBefore = ax;
       sumBefore += x * x;
     }
     var rmsBefore = Math.sqrt(sumBefore / n);
-    // Frame RMS (30ms) -> gate threshold at 12% of the 90th-percentile frame.
-    var frame = 480, frames = Math.max(1, Math.floor(n / frame));
-    var frameRms = new Float64Array(frames);
-    for (var f = 0; f < frames; f++) {
-      var s = 0, base = f * frame;
-      for (var j = 0; j < frame && base + j < n; j++) s += out[base + j] * out[base + j];
-      frameRms[f] = Math.sqrt(s / frame);
-    }
-    var sorted = Array.from(frameRms).sort(function (p, q) { return p - q; });
-    var p90 = sorted[Math.min(frames - 1, Math.floor(frames * 0.9))] || 0;
-    var gate = p90 * 0.12;
-    // Smooth per-sample gain toward frame target (1 above gate, 0.25 below).
-    var gain = 1;
-    for (var k = 0; k < n; k++) {
-      var fr = Math.min(frames - 1, Math.floor(k / frame));
-      var target = frameRms[fr] >= gate ? 1 : 0.25;
-      gain += (target - gain) * 0.002; // ~30ms smoothing, no clicks
-      out[k] *= gain;
-    }
-    // Normalize: target RMS 0.11, peak ceiling 0.95, gain capped at +24dB
-    // so near-silence is not amplified into fake speech.
     var sum = 0, peak = 0;
     for (var m = 0; m < n; m++) { sum += out[m] * out[m]; var am = Math.abs(out[m]); if (am > peak) peak = am; }
-    var rms = Math.sqrt(sum / n);
-    var scale = 1;
+    var rms = Math.sqrt(sum / n), scale = 1;
     if (rms > 1e-6) {
       scale = Math.min(0.11 / rms, 15.8);
       if (peak * scale > 0.95) scale = 0.95 / peak;
@@ -471,59 +311,59 @@
       sumAfter += out[q] * out[q];
       var aq = Math.abs(out[q]); if (aq > peakAfter) peakAfter = aq;
     }
-    return {
-      audio: out, peakBefore: peakBefore, rmsBefore: rmsBefore,
+    return { audio: out, peakBefore: peakBefore, rmsBefore: rmsBefore,
       peakAfter: peakAfter, rmsAfter: Math.sqrt(sumAfter / n),
-      gainDb: 20 * Math.log10(scale || 1),
-    };
+      gainDb: 20 * Math.log10(scale || 1) };
   }
 
-  // VAD-ish chunk plan: split long audio at silences into <=28s chunks so
-  // Whisper never has to seek through minutes of audio (a hallucination /
-  // repetition-loop trigger), with 1.5s overlap between chunks whose
-  // duplicated words dedupeSegments removes. Short audio = one chunk.
-  // Returns [{ startMs, endMs }] covering speech; pure silence returns [].
-  function planChunks(input, opts) {
-    opts = opts || {};
-    var maxMs = opts.maxMs || 28000;
-    var overlapMs = opts.overlapMs == null ? 1500 : opts.overlapMs;
-    if (!input || !input.length) return [];
-    var totalMs = Math.round(input.length / 16); // 16 samples per ms
-    if (totalMs <= maxMs) return [{ startMs: 0, endMs: totalMs }];
-    var frame = 480, frames = Math.floor(input.length / frame);
-    var rms = new Float64Array(frames);
-    var maxRms = 0;
-    for (var f = 0; f < frames; f++) {
-      var s = 0, base = f * frame;
-      for (var j = 0; j < frame; j++) { var v = input[base + j] || 0; s += v * v; }
-      rms[f] = Math.sqrt(s / frame);
-      if (rms[f] > maxRms) maxRms = rms[f];
-    }
-    if (maxRms <= 1e-5) return [];
-    var thresh = maxRms * 0.08;
-    var chunks = [];
-    var startMs = 0;
-    while (totalMs - startMs > maxMs) {
-      // Find the quietest 300ms window in the last 40% before the limit.
-      var limitMs = startMs + maxMs;
-      var fromF = Math.floor((startMs + maxMs * 0.6) / 30);
-      var toF = Math.min(frames - 10, Math.floor(limitMs / 30));
-      var bestF = toF, bestEnergy = Infinity;
-      for (var w = fromF; w <= toF; w++) {
-        var e = 0;
-        for (var t = 0; t < 10 && w + t < frames; t++) e += rms[w + t];
-        if (e < bestEnergy) { bestEnergy = e; bestF = w; }
+  // Post-correction toward the user's custom vocabulary: a word that
+  // is a near-miss of a vocab term (edit distance 1, or 2 for long
+  // terms, same first letter) is replaced by the term's spelling,
+  // keeping trailing punctuation. Exact-case fixes included.
+  function editDistance(a, b, cap) {
+    var la = a.length, lb = b.length;
+    if (Math.abs(la - lb) > cap) return cap + 1;
+    var prev = [], cur = [];
+    for (var j = 0; j <= lb; j++) prev[j] = j;
+    for (var i = 1; i <= la; i++) {
+      cur[0] = i; var best = cur[0];
+      for (var k = 1; k <= lb; k++) {
+        cur[k] = Math.min(prev[k] + 1, cur[k - 1] + 1,
+          prev[k - 1] + (a[i - 1] === b[k - 1] ? 0 : 1));
+        if (cur[k] < best) best = cur[k];
       }
-      var cutMs = Math.round((bestF + 5) * 30);
-      if (cutMs <= startMs + 1000) cutMs = limitMs;
-      chunks.push({ startMs: startMs, endMs: cutMs });
-      startMs = Math.max(startMs + 1000, cutMs - overlapMs);
+      if (best > cap) return cap + 1;
+      var tmp = prev; prev = cur; cur = tmp;
     }
-    chunks.push({ startMs: startMs, endMs: totalMs });
-    return chunks;
+    return prev[lb];
+  }
+  function applyVocabCorrections(segments, vocab) {
+    var terms = String(vocab || '').split(/[,;\n]/)
+      .map(function (t) { return t.trim(); })
+      .filter(function (t) { return t.length >= 3 && t.length <= 40 && !/\s/.test(t); });
+    if (!terms.length || !Array.isArray(segments)) return segments;
+    return segments.map(function (seg) {
+      if (!seg || typeof seg.text !== 'string') return seg;
+      var text = seg.text.replace(/[^\s]+/g, function (word) {
+        var m = word.match(/^([^\p{L}\p{N}]*)([\p{L}\p{N}'-]+)([^\p{L}\p{N}]*)$/u);
+        if (!m) return word;
+        var core = m[2], lower = core.toLowerCase();
+        for (var i = 0; i < terms.length; i++) {
+          var term = terms[i], tl = term.toLowerCase();
+          if (lower === tl) return m[1] + term + m[3];
+          var cap = tl.length >= 7 ? 2 : 1;
+          if (core.length >= 4 && lower[0] === tl[0] &&
+              editDistance(lower, tl, cap) <= cap) {
+            return m[1] + term + m[3];
+          }
+        }
+        return word;
+      });
+      return text === seg.text ? seg : Object.assign({}, seg, { text: text });
+    });
   }
 
-  // Collapse Whisper repetition loops inside one text: a phrase of 1-6
+  // Collapse repetition loops inside one text: a phrase of 1-6
   // words repeated 3+ times back-to-back becomes one instance.
   function cleanRepetitions(text) {
     var words = cleanText(text).split(' ').filter(Boolean);
@@ -581,9 +421,8 @@
     return out;
   }
 
-  // Heuristic "please check this line" flag. transformers.js does not
-  // expose token log-probs through the ASR pipeline, so this is NOT a
-  // confidence score: it flags repetition, mostly-non-letter text, and
+  // Heuristic "please check this line" flag. This is NOT a confidence
+  // score: it flags repetition, mostly-non-letter text, and
   // implausible characters-per-second for a human to eyeball.
   function flagLowConfidence(segments) {
     if (!Array.isArray(segments)) return [];
@@ -598,24 +437,6 @@
       if (low) copy.lowConf = true; else delete copy.lowConf;
       return copy;
     });
-  }
-
-  // transformers.js decodes the initial-prompt tokens back into the output
-  // text (verified in bench: prompt leaks verbatim as a prefix). Strip it.
-  function stripPromptText(text, prompt) {
-    var t = cleanText(text);
-    var p = cleanText(prompt);
-    if (!t || !p) return t;
-    if (t.toLowerCase().indexOf(p.toLowerCase()) === 0) return cleanText(t.slice(p.length));
-    // Partial leak: cut everything up to the vocab marker if present.
-    var marker = 'Names and terms:';
-    var mi = t.indexOf(marker);
-    if (mi >= 0 && p.indexOf(marker) >= 0) {
-      var after = t.slice(mi + marker.length);
-      var dot = after.indexOf('. ');
-      if (dot >= 0) return cleanText(after.slice(dot + 2));
-    }
-    return t;
   }
 
   // Word error rate (Levenshtein over normalized words), 0..1+.
@@ -639,41 +460,6 @@
     return prev[hyp.length] / ref.length;
   }
 
-  // ---- v0.9.3 anti-freeze: VRAM guard, stall timeout, failure memory ----
-  // Rough VRAM a loaded model needs (weights + activations/KV + ORT
-  // overhead). Medium fp32 encoder alone is ~1.5GB on disk; loaded with
-  // activations it wants ~2GB+, which on a 4GB GTX 1650 (usable ~2.9GB
-  // after Windows) can stall/OOM the whole renderer. Estimates, labelled.
-  var VRAM_ESTIMATE_MB = Object.freeze({
-    'Xenova/whisper-tiny': Object.freeze({ cpu: 0, gpu: 250, 'gpu-fp32': 350, 'gpu-fp32full': 450 }),
-    'Xenova/whisper-base': Object.freeze({ cpu: 0, gpu: 400, 'gpu-fp32': 700, 'gpu-fp32full': 900 }),
-    'Xenova/whisper-small': Object.freeze({ cpu: 0, gpu: 900, 'gpu-fp32': 1400, 'gpu-fp32full': 1800 }),
-    'Xenova/whisper-medium': Object.freeze({ cpu: 0, gpu: 1600, 'gpu-fp32': 2300, 'gpu-fp32full': 2900 }),
-  });
-  function vramEstimateMB(modelId, variant) {
-    var row = VRAM_ESTIMATE_MB[modelId] || VRAM_ESTIMATE_MB[DEFAULT_MODEL];
-    return row[variant] != null ? row[variant] : row.gpu;
-  }
-  // Decide whether to warn before downloading/loading. adapterLimits is
-  // WebGPU adapter.limits (maxBufferSize etc) or null. A small
-  // maxStorageBufferBindingSize / maxBufferSize hints at a low-VRAM card.
-  // -> { warn, level:'none'|'caution'|'strong', message, suggestModel }
-  function vramGuard(modelId, variant, adapterLimits) {
-    var est = vramEstimateMB(modelId, variant);
-    if (!variant || variant === 'cpu' || est < 1200) {
-      return { warn: false, level: 'none', estimateMB: est, message: '', suggestModel: null };
-    }
-    var maxBuf = adapterLimits && (adapterLimits.maxBufferSize || adapterLimits.maxStorageBufferBindingSize);
-    var lowVramHint = maxBuf != null && maxBuf <= 2 * 1024 * 1024 * 1024;
-    var strong = est >= 2000 || lowVramHint;
-    return {
-      warn: true, level: strong ? 'strong' : 'caution', estimateMB: est,
-      suggestModel: 'Xenova/whisper-small',
-      message: modelInfo(modelId).label + ' on GPU (' + variant + ') needs ~' +
-        (est / 1000).toFixed(1) + ' GB+ VRAM while loading/transcribing' +
-        (strong ? ' — on a 4 GB card (GTX 1650-class, ~2.9 GB usable) this can fail or freeze. Small is recommended.' : '. Small is the safer pick on 4 GB cards.'),
-    };
-  }
   var LOAD_STALL_TIMEOUT_MS = 120000;
   // True when a stage has made no progress for longer than its budget.
   // Downloading is exempt (main-process progress + cancel + resume);
@@ -688,30 +474,6 @@
     }
     return msSinceProgress > LOAD_STALL_TIMEOUT_MS;
   }
-  // Remembered failure -> suggestion for next launch. Pure shape helpers;
-  // storage lives in the renderer (localStorage).
-  function makeFailureRecord(modelId, device, message, atMs) {
-    return { modelId: modelId, device: device || null,
-      message: String(message || 'unknown error').slice(0, 300), at: atMs || 0 };
-  }
-  function failureSuggestion(record, currentModelId) {
-    if (!record || !record.modelId) return null;
-    if (record.modelId !== 'Xenova/whisper-medium') return null;
-    if (currentModelId && currentModelId !== record.modelId) return null;
-    return { suggestModel: 'Xenova/whisper-small',
-      message: 'Medium failed last time (' + record.message + '). Small is recommended on this GPU — switch below or retry Medium anyway.' };
-  }
-
-
-  // v0.9.4: the ORT WebGPU (JSEP) build needs the ASYNCIFY wasm pair.
-  // The plain ort-wasm-simd-threaded.mjs factory has no webgpuInit glue,
-  // so pointing wasmPaths at it made every GPU session fail with
-  // "no available backend found. ERR: [webgpu] TypeError:
-  // $(...).webgpuInit is not a function". These are the only wasm files
-  // Glide ships/points at, for both GPU and CPU.
-  var ORT_WASM_MJS = 'ort-wasm-simd-threaded.asyncify.mjs';
-  var ORT_WASM_WASM = 'ort-wasm-simd-threaded.asyncify.wasm';
-
   // Raw engine errors -> plain English for the panel. Returns
   // { friendly, raw }: raw is the original message, shown only under a
   // collapsible Details toggle when it differs from friendly. Glide's
@@ -722,26 +484,14 @@
     var friendly = null;
     if (m.indexOf('stalled') !== -1 || m.indexOf('cancelled') !== -1) {
       friendly = raw; // Glide's own plain-English stage errors pass through
-    } else if (m.indexOf('webgpuinit') !== -1 || m.indexOf('no available backend') !== -1) {
-      friendly = 'GPU captions could not start — the WebGPU engine failed to initialise. ' +
-        'Your recording is safe. Try Retry, or Use CPU (slower, always works).';
-    } else if (m.indexOf('does not support fp16') !== -1 || m.indexOf('shader-f16') !== -1) {
-      friendly = 'This GPU does not support fp16 captions. Glide should pick the fp32 GPU ' +
-        'variant automatically — Retry, or Use CPU.';
-    } else if (m.indexOf('failed to get gpu adapter') !== -1 ||
-               m.indexOf('no webgpu adapter') !== -1 || m.indexOf('navigator.gpu') !== -1) {
-      friendly = 'No usable GPU was found for captions (WebGPU adapter unavailable). ' +
-        'Use CPU — captions still work, just slower.';
-    } else if (/out of memory|oom|allocation failed|memory allocation|device lost|vram/.test(m)) {
-      friendly = 'The model ran out of GPU memory (VRAM). This model is too heavy for ' +
-        'this card — Use Small (recommended on 4 GB GPUs) or Use CPU.';
     } else if (/failed to fetch|network|download failed|err_internet|enotfound|econnreset/.test(m)) {
-      friendly = 'The caption model download failed — check your internet for the first ' +
+      friendly = 'The TinyASR English pack download failed — check your internet for the first ' +
         'download, then Retry. Partial downloads are kept and resume.';
+    } else if (/out of memory|oom|allocation failed|memory allocation/.test(m)) {
+      friendly = 'Captions ran out of memory. Your recording is safe — Retry, or split the clip and caption it in pieces.';
     } else if (m.indexOf('typeerror') !== -1 || m.indexOf('is not a function') !== -1 ||
                m.indexOf('is not defined') !== -1) {
-      friendly = 'Something went wrong inside the captions engine. Your recording is ' +
-        'safe — Retry, or Use CPU.';
+      friendly = 'Something went wrong inside the captions engine. Your recording is safe — Retry.';
     }
     return { friendly: friendly || raw, raw: raw };
   }
@@ -849,7 +599,7 @@
     });
     return segments;
   }
-  // Mix clip speech + voiceover into one 16kHz mono timeline for Whisper.
+  // Mix clip speech + voiceover into one 16kHz mono timeline for TinyASR.
   // Music is deliberately never an input, so lyrics cannot pollute the
   // transcript. Times stay in SOURCE timeline ms: trim only decides what
   // is audible in the final edit, and speed segments change playback rate,
@@ -912,11 +662,8 @@
   }
 
 
-  // v0.16.3: Whisper SEGMENT timestamp tokens ignore leading silence —
-  // speech starting at 5.3s got a caption segment starting at 0 (Piyush:
-  // captions 2-3s early). Word-level timestamps (DTW) measured 5.64s for
-  // the same onset, so the worker requests return_timestamps:'word' and
-  // words are grouped back into caption lines here: break on a >650ms
+  // TinyASR returns word-level timestamps; words are grouped back into
+  // caption lines here: break on a >650ms
   // pause, >42 chars, >4.5s line, or sentence end. A 120ms lead-in is
   // applied so the line is on screen as the word lands. Chunks whose
   // text contains spaces (segment-level fallback / mocks) pass through
@@ -967,44 +714,22 @@
     groupWordChunks: groupWordChunks,
     normalizeCaptionOffsetMs: normalizeCaptionOffsetMs,
     CAPTION_LEAD_IN_MS: CAPTION_LEAD_IN_MS,
-    LANGUAGES: LANGUAGES,
-    MODELS: MODELS,
-    DEFAULT_MODEL: DEFAULT_MODEL,
-    normalizeCaptionModelId: normalizeCaptionModelId,
-    modelInfo: modelInfo,
-    modelVariantSizeMB: modelVariantSizeMB,
-    initialWhisperVariant: initialWhisperVariant,
-    fallbackDownloadDecision: fallbackDownloadDecision,
+    TINYASR_PACK: TINYASR_PACK,
+    tinyAsrPackForLang: tinyAsrPackForLang,
     formatModelBytes: formatModelBytes,
-    CAPTION_DEVICES: CAPTION_DEVICES,
-    normalizeCaptionDevice: normalizeCaptionDevice,
-    whisperBackend: whisperBackend,
-    whisperBackendForVariant: whisperBackendForVariant,
-    gpuVariantChain: gpuVariantChain,
-    GPU_VARIANTS: GPU_VARIANTS,
-    isFp16Error: isFp16Error,
-    resolveCaptionDevice: resolveCaptionDevice,
-    buildInitialPrompt: buildInitialPrompt,
-    prepareAudioForWhisper: prepareAudioForWhisper,
-    planChunks: planChunks,
+    prepareAudioForTinyAsr: prepareAudioForTinyAsr,
+    applyVocabCorrections: applyVocabCorrections,
     cleanRepetitions: cleanRepetitions,
     dedupeSegments: dedupeSegments,
     flagLowConfidence: flagLowConfidence,
-    stripPromptText: stripPromptText,
     wordErrorRate: wordErrorRate,
     normalizeSegments: normalizeSegments,
     captionAt: captionAt,
     splitLongSegments: splitLongSegments,
     mixToMono16k: mixToMono16k,
     formatTimestamp: formatTimestamp,
-    vramEstimateMB: vramEstimateMB,
-    vramGuard: vramGuard,
     stageStalled: stageStalled,
     LOAD_STALL_TIMEOUT_MS: LOAD_STALL_TIMEOUT_MS,
-    makeFailureRecord: makeFailureRecord,
-    failureSuggestion: failureSuggestion,
-    ORT_WASM_MJS: ORT_WASM_MJS,
-    ORT_WASM_WASM: ORT_WASM_WASM,
     friendlyCaptionError: friendlyCaptionError,
     CAPTION_FONTS: CAPTION_FONTS,
     normalizeCaptionStyle: normalizeCaptionStyle,

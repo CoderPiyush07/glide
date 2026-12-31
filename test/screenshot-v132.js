@@ -51,7 +51,7 @@ app.whenReady().then(async () => {
   const check2 = await win.webContents.executeJavaScript(`(() => {
     const r = document.getElementById('resetTimelineBtn').getBoundingClientRect();
     const a = document.getElementById('timelineArea').getBoundingClientRect();
-    const sel = document.getElementById('captionModel').getBoundingClientRect();
+    const sel = document.getElementById('tinyAsrStatus').getBoundingClientRect();
     const panel = document.getElementById('panel').getBoundingClientRect();
     return { resetRight: r.right, areaRight: a.right, selRight: sel.right, panelRight: panel.right };
   })()`);

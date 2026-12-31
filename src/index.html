@@ -390,33 +390,13 @@
       <div class="panel-head"><span>CAPTIONS</span></div>
       <label class="toggle"><input type="checkbox" id="captionsOn" checked> Captions</label>
       <label class="toggle"><input type="checkbox" id="captionAuto" checked> Auto-generate after recording</label>
-      <span class="note">On-device Whisper — audio never leaves this PC. First use downloads the model once (Tiny ~42 MB / Base ~80 MB / Small ~252 MB / Medium ~740 MB CPU, ~1.0 GB GPU fp16 / ~1.9 GB GPU fp32 on GTX 1650-class cards), then it works offline. Bigger model = fewer mistakes, slower. No model is 100% accurate.</span>
+      <span class="note" id="captionEngineNote">English captions on-device with TinyASR — audio never leaves this PC. The ~35 MB English pack downloads once, then it works offline on CPU. No model is 100% accurate.</span>
       <div id="captionAudioStatus" class="caption-audio-status">Demo clip — record with mic or import a video with speech to get captions.</div>
-      <label class="field-label">Language
-        <select id="captionLang" class="select">
-          <option value="auto">Auto detect</option>
-          <option value="hi" selected>Hindi / Hinglish</option>
-          <option value="en">English</option>
-        </select></label>
-      <label class="field-label">Model
-        <select id="captionModel" class="select">
-          <option value="Xenova/whisper-tiny">Tiny · ~42 MB · fastest, most mistakes</option>
-          <option value="Xenova/whisper-base" selected>Base · ~80 MB · recommended</option>
-          <option value="Xenova/whisper-small">Small · ~252 MB · better accuracy, slower on CPU</option>
-          <option value="Xenova/whisper-medium">Medium · expert/heavy · ~740 MB CPU / ~1.9 GB GPU fp32 · needs lots of VRAM, GPU recommended</option>
-        </select></label>
-      <div id="captionModelStatus" class="caption-audio-status">Checking downloaded Whisper models…</div>
-      <button class="chip wide" id="captionModelDelete">Delete selected model</button>
-      <label class="field-label">Transcription device
-        <select id="captionDevice" class="select">
-          <option value="auto" selected>Auto — GPU if available, else CPU</option>
-          <option value="gpu">GPU (WebGPU) — fastest, falls back to CPU</option>
-          <option value="cpu">CPU only</option>
-        </select></label>
-      <div id="captionDeviceStatus" class="caption-audio-status">Device: Auto — GPU is checked when captions generate.</div>
+      <div id="tinyAsrStatus" class="caption-audio-status">Checking TinyASR English pack…</div>
+      <button class="chip wide" id="tinyAsrDelete">Delete English pack</button>
       <label class="field-label">Custom vocabulary (names, terms)
         <input type="text" id="captionVocab" class="text-input" maxlength="300" placeholder="e.g. Ableton, Serum, Piyush, Cook with Ableton"></label>
-      <span class="note">Words Glide should spell your way. Applies on the next Generate.</span>
+      <span class="note">Words Glide should spell your way — boosts TinyASR recognition and fixes near-misses. Applies on the next Generate.</span>
       <button class="chip wide primary-chip" id="transcribeBtn">Generate captions</button>
       <div id="transcribeProgress" class="hidden">
         <div class="bar"><div id="transcribeBar"></div></div>
@@ -424,8 +404,8 @@
         <button class="chip wide hidden" id="modelDownloadCancel">Cancel download (keeps partial for resume)</button>
         <button class="chip wide hidden" id="captionCancelBtn">Cancel captions</button>
       </div>
-      <div id="captionError" class="caption-error hidden"><span class="caption-error-body"><span id="captionErrorText"></span><details id="captionErrorDetails" class="caption-error-details hidden"><summary>Details</summary><span id="captionErrorRaw"></span></details></span><div class="caption-error-actions"><button class="chip" id="captionRetryBtn">Retry</button><button class="chip" id="captionUseSmallBtn">Use Small</button><button class="chip" id="captionUseCpuBtn">Use CPU</button></div></div>
-      <span class="note" id="captionNote">No transcript yet. Base is the default; Small is recommended on 4 GB GPUs; Medium is expert/heavy.</span>
+      <div id="captionError" class="caption-error hidden"><span class="caption-error-body"><span id="captionErrorText"></span><details id="captionErrorDetails" class="caption-error-details hidden"><summary>Details</summary><span id="captionErrorRaw"></span></details></span><div class="caption-error-actions"><button class="chip" id="captionRetryBtn">Retry</button></div></div>
+      <span class="note" id="captionNote">No transcript yet. English captions by TinyASR, on-device.</span>
       <div class="panel-head sub-head"><span>STYLE</span></div>
       <div class="slider"><div class="slider-row"><span class="slider-label">Caption timing offset</span><span class="slider-val" id="captionOffsetVal">0s</span></div><input type="range" id="captionOffset" min="-2" max="2" step="0.05" value="0" aria-label="Caption timing offset"></div>
       <span class="note">Fine-tune if captions feel early/late: + shows them later, − earlier. Applies to preview and export.</span>
@@ -461,7 +441,7 @@
       <div class="panel-head sub-head"><span>SEGMENTS</span></div>
       <div id="captionSegList"><span class="note">Generated segments appear here — click a time to jump, edit text and start/end inline, duplicate or delete each line. Captions are edited here, not on the timeline.</span></div>
       <div class="panel-head sub-head"><span>MANUAL LINE</span></div>
-      <input type="text" id="captionText" value="plugin dhundhne me time waste mat karo" maxlength="80">
+      <input type="text" id="captionText" value="record once, look polished" maxlength="80">
       <span class="note">Shown only before any transcript exists. Once captions are generated, only the timed segment at the playhead shows.</span>
     </div>
 

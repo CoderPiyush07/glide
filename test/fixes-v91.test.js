@@ -4,34 +4,6 @@ const assert = require('node:assert/strict');
 const Caps = require('../src/captions-core.js');
 const M = require('../src/motion.js');
 
-test('gpu variant chain: no shader-f16 skips fp16 entirely', () => {
-  assert.deepEqual(Caps.gpuVariantChain(false), ['gpu-fp32', 'gpu-fp32full']);
-  assert.deepEqual(Caps.gpuVariantChain(true), ['gpu', 'gpu-fp32', 'gpu-fp32full']);
-  assert.deepEqual(Caps.gpuVariantChain(null), ['gpu', 'gpu-fp32', 'gpu-fp32full']);
-});
-
-test('whisper backend dtype resolution per variant + files', () => {
-  const fp16 = Caps.whisperBackend('webgpu', true);
-  assert.equal(fp16.variant, 'gpu');
-  assert.deepEqual(fp16.dtype, { encoder_model: 'fp16', decoder_model_merged: 'q4' });
-  const noF16 = Caps.whisperBackend('webgpu', false);
-  assert.equal(noF16.variant, 'gpu-fp32');
-  assert.deepEqual(noF16.dtype, { encoder_model: 'fp32', decoder_model_merged: 'q4' });
-  assert.deepEqual(noF16.files, ['onnx/encoder_model.onnx', 'onnx/decoder_model_merged_q4.onnx']);
-  assert.match(noF16.label, /fp32 encoder/);
-  const full = Caps.whisperBackendForVariant('gpu-fp32full');
-  assert.deepEqual(full.dtype, { encoder_model: 'fp32', decoder_model_merged: 'fp32' });
-  assert.deepEqual(full.files, ['onnx/encoder_model.onnx', 'onnx/decoder_model_merged.onnx']);
-  assert.equal(Caps.whisperBackendForVariant('banana').variant, 'cpu');
-  assert.equal(Caps.whisperBackend('wasm', false).dtype, 'q8');
-});
-
-test('fp16 error detection matches the GTX 1650 message', () => {
-  assert.equal(Caps.isFp16Error('The device (webgpu) does not support fp16.'), true);
-  assert.equal(Caps.isFp16Error('shader-f16 feature missing'), true);
-  assert.equal(Caps.isFp16Error('network timeout'), false);
-});
-
 test('clamp move: block stops at neighbour edge, length preserved', () => {
   const orig = { start: 1000, end: 3000 };
   const nb = [{ start: 5000, end: 7000 }];

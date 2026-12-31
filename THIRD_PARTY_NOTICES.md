@@ -16,14 +16,10 @@ under what license it is used, not a second copy of the lockfile.
   `LICENSES.chromium.html`.
 - **koffi** (MIT) — native FFI used to call Win32 APIs.
   Copyright (C) Niels Martignène.
-- **Transformers.js** (Apache License 2.0) — vendored browser bundle at
-  `src/vendor/transformers.web.min.js` (bundle identifies itself as
-  version 4.4.0). Full license text: `src/vendor/LICENSE-transformers`.
-- **ONNX Runtime Web** (MIT) — vendored at `src/vendor/ort.webgpu.bundle.min.mjs`,
-  `src/vendor/ort-wasm-simd-threaded.asyncify.mjs` and
-  `src/vendor/ort-wasm-simd-threaded.asyncify.wasm`
-  (bundle banner: ONNX Runtime Web v1.31.1).
-  Copyright (c) Microsoft Corporation.
+- **TinyASR** (Apache License 2.0) — Telegram Messenger's offline
+  speech-recognition library; vendored single-thread WASM engine at
+  `src/vendor/tinyasr.wasm`. Full license text:
+  `src/vendor/LICENSE-tinyasr`.
 - **Manrope** and **Plus Jakarta Sans** fonts (SIL Open Font License 1.1) —
   bundled as `assets/fonts/Manrope.woff2` and
   `assets/fonts/PlusJakartaSans.woff2` for caption/UI text.
@@ -31,15 +27,13 @@ under what license it is used, not a second copy of the lockfile.
   `src/icons.js` follow the Lucide icon set's style and geometry;
   Lucide is ISC-licensed. No icon font or emoji set is bundled.
 
-## Caption models (downloaded at runtime, not in this repo)
+## Caption model (downloaded at runtime, not in this repo)
 
-- **Whisper** speech-recognition models by **OpenAI** (MIT) —
-  Tiny / Base / Small / Medium.
-- **Xenova conversions** of those models for Transformers.js/ONNX
-  (`Xenova/whisper-tiny`, `Xenova/whisper-base`, `Xenova/whisper-small`,
-  `Xenova/whisper-medium` on Hugging Face) — downloaded by the app on
-  first use of captions and cached locally. Model files are not
-  redistributed in this repository or in the installer.
+- **TinyASR English pack** by **Telegram Messenger** (Apache License
+  2.0) — English (`en-ru-uk`) pack plus the Silero VAD model, downloaded
+  by the app on first use of captions from `TelegramMessenger/TinyASR`
+  on Hugging Face and cached locally. Pack files are not redistributed
+  in this repository or in the installer.
 
 ## Build-time tools (not shipped as part of the app)
 

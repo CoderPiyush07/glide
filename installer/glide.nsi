@@ -161,7 +161,7 @@ SectionEnd
 !insertmacro MUI_FUNCTION_DESCRIPTION_END
 
 ; ---- uninstall data options (v0.16.3) ----
-; Downloaded Whisper models + app data/cache are deleted BY DEFAULT
+; Downloaded caption pack + app data/cache are deleted BY DEFAULT
 ; (Piyush: deleting the app must not leave gigabytes of models behind).
 ; Projects/exports in Videos are kept unless explicitly ticked.
 ; Silent uninstall (/S) uses the same defaults. Flags:

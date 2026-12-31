@@ -67,16 +67,6 @@ test('preset id/name payload inert; custom background scheme allowlist', () => {
   assert.equal(Presets.normalizeLook({ bgCustomImage: good }).bgCustomImage, good);
 });
 
-test('caption model id allowlist: tiny/base/small/medium only', () => {
-  assert.equal(Caps.normalizeCaptionModelId('tiny'), 'Xenova/whisper-tiny');
-  assert.equal(Caps.normalizeCaptionModelId('small'), 'Xenova/whisper-small');
-  assert.equal(Caps.normalizeCaptionModelId('Xenova/whisper-medium'),
-    'Xenova/whisper-medium');
-  for (const bad of ['../../etc/passwd', 'https://evil/model', 'evil/whisper-base',
-    PAYLOAD, '', null, 42]) {
-    assert.equal(Caps.normalizeCaptionModelId(bad), Caps.DEFAULT_MODEL, String(bad));
-  }
-});
 
 test('caption segments capped in count and text length', () => {
   const chunks = Array.from({ length: 20000 }, (_, i) => (
@@ -134,8 +124,7 @@ test('app.js: no project field is interpolated into innerHTML/selectors', () => 
   assert.ok(app.includes('dataset.blocksFor = t.id'));
   assert.ok(app.includes("querySelector('.zb-label-text').textContent = Ann.label(a)"));
   assert.ok(app.includes('fmtSpeed(seg.speed)'));
-  assert.ok(app.includes('Caps.normalizeCaptionModelId(localStorage'));
-  assert.ok(app.includes('Caps.normalizeCaptionModelId(raw.captionModel)'));
+  assert.ok(!app.includes('captionModel'), 'no caption model picker state');
   assert.ok(app.includes('Presets.normalizeCustomImage(raw.bgCustomImage)'));
   // Every remaining innerHTML interpolation is an internal icon, a numeric
   // formatter, or a boolean ternary — never a restored string field.

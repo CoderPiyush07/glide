@@ -15,7 +15,7 @@
 
 Screen Studio is Mac-only and subscription-priced. Glide is built for the other side: Windows creators who record tutorials, product walkthroughs and reels, and want the polished result — smooth cursor, zooms on clicks, captions — without paying monthly for it.
 
-Glide is not a 1:1 clone of anything. It covers the core recording-and-polish flow, then goes its own way: Hinglish captions, voiceover recorded in pieces, music that ducks under your voice, and reel-ready 9:16 export are first-class here, because that's what creators actually post.
+Glide is not a 1:1 clone of anything. It covers the core recording-and-polish flow, then goes its own way: English captions, voiceover recorded in pieces, music that ducks under your voice, and reel-ready 9:16 export are first-class here, because that's what creators actually post.
 
 **100% free** for **personal** and **commercial** use. Record, edit, export, sell the video — it's yours. Just respect the license.
 
@@ -34,7 +34,7 @@ Glide is not a 1:1 clone of anything. It covers the core recording-and-polish fl
 - Record your full screen or a single window, with microphone, system audio and an optional webcam bubble.
 - Native capture records **without the real cursor** and logs your clicks, so Glide redraws one smoothed cursor — never two.
 - Auto-zoom springs into every click and back out. Every zoom is an editable timeline block: drag, resize, retime, delete.
-- **Hinglish captions** with Whisper running fully on your PC (CPU or GPU), word-level timing, styled and draggable. First use downloads the model you pick; after that it's offline.
+- **English captions** with TinyASR running fully on your PC (CPU), word-level timing, styled and draggable. First use downloads the ~35 MB English pack; after that it's offline.
 - **Voiceover in pieces** — record multiple segments over the playing video, captions regenerate from your voice, and background music ducks under you automatically.
 - A real timeline: split, duplicate and delete clip segments; zoom, speed, camera, annotation, music and voiceover blocks; add your own tracks.
 - Annotations — text, arrows, and blur/mosaic masks for hiding private stuff on screen.
@@ -43,9 +43,9 @@ Glide is not a 1:1 clone of anything. It covers the core recording-and-polish fl
 - Projects autosave as `.glide` files that open on double-click, with full undo/redo.
 
 <p align="center">
-  <img src="docs/assets/captions-preview.jpg?v=metal1" alt="On-device Hinglish captions in Glide — caption pill, Hindi/Hinglish language, model and style controls" width="100%">
+  <img src="docs/assets/captions-preview.jpg?v=metal1" alt="On-device English captions in Glide — caption pill and style controls" width="100%">
   <br>
-  <sub><strong>Captions</strong> — Whisper on your PC, Hinglish included, styled your way</sub>
+  <sub><strong>Captions</strong> — TinyASR English on your PC, styled your way</sub>
 </p>
 
 <p align="center">
@@ -65,11 +65,11 @@ Download the latest build from the [GitHub Releases](https://github.com/CoderPiy
 
 > **SmartScreen warning?** The installer isn't code-signed yet, so Windows may warn on first run. Click **More info → Run anyway**. Only download Glide from this repo's releases.
 
-**Updates:** Glide checks this repo's GitHub Releases on launch (and via Settings → Check for updates). Installed copies can download the new `Glide-Setup` installer in-app — settings, projects and caption models are kept; the portable zip opens the release page instead. The installer isn't code-signed yet, so SmartScreen may warn on update too (More info → Run anyway).
+**Updates:** Glide checks this repo's GitHub Releases on launch (and via Settings → Check for updates). Installed copies can download the new `Glide-Setup` installer in-app — settings, projects and the caption pack are kept; the portable zip opens the release page instead. The installer isn't code-signed yet, so SmartScreen may warn on update too (More info → Run anyway).
 
-Requirements: Windows 10 2004+ or Windows 11, 64-bit. **Linux — coming soon.** Uninstalling deletes downloaded caption models and app data by default — your projects and exports in `Videos` are kept unless you tick that box.
+Requirements: Windows 10 2004+ or Windows 11, 64-bit. **Linux — coming soon.** Uninstalling deletes the downloaded caption pack and app data by default — your projects and exports in `Videos` are kept unless you tick that box.
 
-**Captions and GPU:** accurate captions need a good GPU. Whisper Small/Medium on GPU is where Hinglish accuracy gets good — a **GTX 1650 (4 GB)** runs Small well, an **RTX 3060 / RTX 4060 (8 GB)** or better runs Medium comfortably for best accuracy. CPU works too, but slower and best with Base/Small models.
+**Captions:** English only, on-device with TinyASR on CPU — no GPU needed. The ~35 MB English pack downloads once on first use, then captions work offline.
 
 ## Glide vs OpenScreen vs Screen Studio
 
@@ -78,13 +78,13 @@ Requirements: Windows 10 2004+ or Windows 11, 64-bit. **Linux — coming soon.**
 | Price | Free, open source | Free, open source | Subscription |
 | Platforms | Windows (Linux coming soon) | Windows, macOS, Linux | macOS only |
 | Auto-zoom + smooth cursor | Yes | Yes | Yes |
-| Hinglish captions on-device | Yes, Whisper CPU/GPU | Captions on-device | Yes |
+| English captions on-device | Yes, TinyASR CPU | Captions on-device | Yes |
 | Voiceover in pieces + music ducking | Yes | No | No |
 | Reel-first 9:16 presets | Yes | Aspect ratios | Aspect ratios |
 | CLI / MCP / headless rendering | No | Yes | No |
 | Maturity | Young, fast-moving | More mature | Most polished |
 
-Honest version: Screen Studio is the polished original, OpenScreen is the mature free cross-platform option with developer tooling, Glide is the Windows creator-first one — Hinglish, voiceover, ducking and reels are the difference.
+Honest version: Screen Studio is the polished original, OpenScreen is the mature free cross-platform option with developer tooling, Glide is the Windows creator-first one — voiceover, ducking and reels are the difference.
 
 ## Shortcuts
 
@@ -102,7 +102,7 @@ Honest version: Screen Studio is the polished original, OpenScreen is the mature
 
 ## Privacy
 
-Offline by default. Recording, editing, captions and export never upload anything — no account, no telemetry, no watermark. The only downloads are the optional Whisper caption model on first use (cached on your PC) and the update check/installer from this repo's GitHub Releases. No usage data is sent with either.
+Offline by default. Recording, editing, captions and export never upload anything — no account, no telemetry, no watermark. The only downloads are the TinyASR English caption pack on first use (cached on your PC) and the update check/installer from this repo's GitHub Releases. No usage data is sent with either.
 
 ## Contributing
 

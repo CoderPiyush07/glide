@@ -14,7 +14,7 @@ test('word chunks group into lines, lead-in applied, pause breaks', () => {
   ], 14000);
   assert.equal(segs.length, 2);
   assert.equal(segs[0].text, 'And so my');
-  // onset was 5.30s in the real-Whisper fixture; start must be within 0.3s
+  // onset was 5.30s in the real-speech fixture; start must be within 0.3s
   assert.ok(Math.abs(segs[0].start - 5300) <= 300, `start ${segs[0].start}`);
   assert.equal(segs[1].start, 8800 - Caps.CAPTION_LEAD_IN_MS);
 });
@@ -39,8 +39,8 @@ test('caption offset normalizes to -2..+2s in 50ms steps', () => {
 });
 
 test('worker requests word timestamps; app groups them + offset slider wired', () => {
-  const worker = fs.readFileSync(path.join(__dirname, '..', 'src', 'whisper-worker.js'), 'utf8');
-  assert.match(worker, /return_timestamps: 'word'/);
+  const worker = fs.readFileSync(path.join(__dirname, '..', 'src', 'tinyasr-worker.js'), 'utf8');
+  assert.match(worker, /tinyasr_file_words|words/);
   const app = fs.readFileSync(path.join(__dirname, '..', 'src', 'app.js'), 'utf8');
   assert.match(app, /groupWordChunks\(allChunks/);
   assert.match(app, /captionOffsetMs/);

@@ -1,19 +1,15 @@
-// Whisper model file downloader (v0.16.2).
+// TinyASR English pack downloader.
 //
-// Why this exists as its own module: the v0.16.1 downloader lived inside
+// Why this exists as its own module: the downloader lived inside
 // main.js, untestable, and classified almost every abort-shaped failure
-// as "model download cancelled" — including failures the user never
-// cancelled. On a GTX 1650 (no shader-f16) the GPU fp32+q4 variant is
-// the only variant that needs a fresh ~590 MB download while the CPU q8
-// files are already cached, so GPU captions failed every time with a
-// misleading "cancelled" while CPU worked.
+// as "download cancelled" — including failures the user never cancelled.
 //
 // Rules here:
 // - "cancelled" is reported ONLY when the caller's signal aborted
 //   (the user pressed Cancel). Network aborts, stalls, timeouts, HTTP
 //   errors and blocked redirects each name the file and the real reason.
 // - Redirects are followed manually and every hop must stay on an
-//   allowlisted Hugging Face host (model-store). A redirect response
+//   allowlisted Hugging Face URLs (model-store). A redirect response
 //   Chromium hides from us (opaque redirect, status 0) is detected and
 //   retried over the https transport instead of failing as "HTTP 0".
 // - Resume is exact: Range requests, 416 (partial already complete or

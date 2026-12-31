@@ -119,126 +119,22 @@ test('media role/ext allowlists', () => {
   assert.equal(PM.isValidMediaExt('glide'), false);
 });
 
-// ---------- model store ----------
-test('model allowlist is exact: traversal and other repos rejected', async () => {
-  for (const id of Store.MODELS) assert.equal(Store.validModelId(id), true);
-  for (const id of ['../../etc', 'Xenova/whisper-base/../../x', 'evil/whisper-base',
-    'Xenova/whisper-huge', 'Xenova\\whisper-base', '', null]) {
-    assert.equal(Store.validModelId(id), false, String(id));
-    assert.equal(Store.modelDir('/tmp/models', id), null);
-    assert.equal(Store.inspectModel('/tmp/models', id).ok, false);
-    assert.equal(Store.deleteModel('/tmp/models', id).ok, false);
-    assert.equal((await Store.ensureModel('/tmp/models', id, 'cpu',
-      { download: async () => { throw new Error('must not download'); } })).ok, false);
+// ---------- TinyASR download allowlist ----------
+test('download allowlist is exact: English pack + VAD only', () => {
+  assert.equal(Store.TINYASR_DOWNLOAD_URLS.length, 2);
+  for (const url of Store.TINYASR_DOWNLOAD_URLS) {
+    assert.equal(Store.isAllowedModelDownloadUrl(url), true, url);
   }
-  assert.equal(Store.isValidVariant('cpu'), true);
-  assert.equal(Store.isValidVariant('../../x'), false);
-  const badVariant = await Store.ensureModel(tmpDir('glide-m-'),
-    'Xenova/whisper-base', 'evil-variant', { download: async () => {} });
-  assert.equal(badVariant.ok, false);
-});
-
-test('model download URL + redirect allowlists', () => {
-  assert.equal(Store.modelDownloadUrl('Xenova/whisper-base', 'onnx/encoder_model.onnx'),
-    'https://huggingface.co/Xenova/whisper-base/resolve/main/onnx/encoder_model.onnx');
-  assert.equal(Store.modelDownloadUrl('Xenova/whisper-base', '../../etc/passwd'), null);
-  assert.equal(Store.modelDownloadUrl('evil/model', 'config.json'), null);
-  assert.equal(Store.isAllowedModelDownloadUrl(
-    'https://huggingface.co/Xenova/whisper-tiny/resolve/main/config.json'), true);
-  assert.equal(Store.isAllowedModelDownloadUrl(
-    'https://huggingface.co/evil/model/resolve/main/config.json'), false);
+  for (const url of [
+    'https://huggingface.co/TelegramMessenger/TinyASR/resolve/main/models/hi-mr-ur.tzf.gz',
+    'https://huggingface.co/evil/model/resolve/main/config.json',
+    'https://huggingface.co/TelegramMessenger/TinyASR/resolve/main/models/en-ru-uk.tzf.gz?x=1',
+    '../../etc/passwd', '', null,
+  ]) assert.equal(Store.isAllowedModelDownloadUrl(url), false, String(url));
   assert.equal(Store.isAllowedModelRedirectUrl('https://cdn-lfs.huggingface.co/x'), true);
   assert.equal(Store.isAllowedModelRedirectUrl('https://cas-bridge.xethub.hf.co/x'), true);
   assert.equal(Store.isAllowedModelRedirectUrl('https://evil.example/x'), false);
   assert.equal(Store.isAllowedModelRedirectUrl('http://huggingface.co/x'), false);
-});
-
-test('model size caps derive from estimates with headroom', () => {
-  for (const id of Store.MODELS) {
-    for (const v of Store.VARIANTS) {
-      assert.ok(Store.variantCapBytes(id, v) > Store.estimatedBytes(id, v), `${id} ${v}`);
-      assert.ok(Store.fileCapBytes(id, v, 'config.json') <= 4 * 1024 * 1024);
-      assert.ok(Store.fileCapBytes(id, v, 'tokenizer.json') <= 32 * 1024 * 1024);
-    }
-  }
-});
-
-function fileBytes(rel) {
-  if (rel.endsWith('.onnx')) return Buffer.alloc(1024 * 1024 + 123, 7);
-  if (rel === 'tokenizer.json') return Buffer.from(JSON.stringify({ pad: 'x'.repeat(120000) }));
-  return Buffer.from(JSON.stringify({ ok: true, rel }));
-}
-function fakeDownload(counter) {
-  return async (url, dest, opts) => {
-    if (counter) counter.calls++;
-    assert.ok(Store.isAllowedModelDownloadUrl(url), url);
-    assert.ok(opts.maxBytes > 0, 'downloader receives a size cap');
-    const rel = url.split('/resolve/main/')[1];
-    fs.mkdirSync(path.dirname(dest), { recursive: true });
-    const bytes = fileBytes(rel);
-    fs.writeFileSync(dest, bytes);
-    if (opts.onProgress) opts.onProgress(bytes.length, bytes.length);
-    return { bytes: bytes.length, total: bytes.length };
-  };
-}
-
-test('manifest records sha256 after download; same-size tamper re-downloads', async () => {
-  const base = tmpDir('glide-models-');
-  const id = 'Xenova/whisper-tiny';
-  const counter = { calls: 0 };
-  const res = await Store.ensureModel(base, id, 'cpu', { download: fakeDownload(counter) });
-  assert.equal(res.ok, true);
-  const dir = Store.modelDir(base, id);
-  const manifest = JSON.parse(fs.readFileSync(path.join(dir, Store.MANIFEST_NAME), 'utf8'));
-  for (const rel of Store.MODEL_FILES_BY_VARIANT.cpu) {
-    const entry = manifest.files[rel];
-    assert.ok(entry && /^[0-9a-f]{64}$/.test(entry.sha256), rel);
-    const digest = crypto.createHash('sha256')
-      .update(fs.readFileSync(path.join(dir, rel))).digest('hex');
-    assert.equal(entry.sha256, digest, rel);
-  }
-  // cache hit: zero downloads while hashes verify
-  counter.calls = 0;
-  const again = await Store.ensureModel(base, id, 'cpu', { download: fakeDownload(counter) });
-  assert.equal(again.cached, true);
-  assert.equal(counter.calls, 0);
-  // tamper one byte, same size: hash mismatch must invalidate + re-download
-  const encoder = path.join(dir, 'onnx/encoder_model_quantized.onnx');
-  const buf = fs.readFileSync(encoder);
-  buf[10] ^= 0xff;
-  fs.writeFileSync(encoder, buf);
-  counter.calls = 0;
-  const healed = await Store.ensureModel(base, id, 'cpu', { download: fakeDownload(counter) });
-  assert.equal(healed.ok, true);
-  assert.equal(counter.calls, 1, 'only the tampered file re-downloads');
-});
-
-test('oversize downloaded file is discarded, not adopted', async () => {
-  const base = tmpDir('glide-models-');
-  await assert.rejects(
-    Store.ensureModel(base, 'Xenova/whisper-tiny', 'cpu', {
-      download: async (url, dest) => {
-        fs.mkdirSync(path.dirname(dest), { recursive: true });
-        fs.writeFileSync(dest, Buffer.alloc(5 * 1024 * 1024, 1)); // config.json cap is 4 MB
-        return { bytes: 5 * 1024 * 1024, total: 5 * 1024 * 1024 };
-      },
-    }),
-    /size cap/);
-  const dir = Store.modelDir(base, 'Xenova/whisper-tiny');
-  assert.equal(fs.existsSync(path.join(dir, 'config.json')), false);
-});
-
-test('deleteModel is confined to the models base (symlink escape)', async () => {
-  const base = tmpDir('glide-models-');
-  const outside = tmpDir('glide-outside-');
-  const sentinel = path.join(outside, 'keep.txt');
-  fs.writeFileSync(sentinel, 'keep');
-  const dir = Store.modelDir(base, 'Xenova/whisper-tiny');
-  fs.mkdirSync(path.dirname(dir), { recursive: true });
-  try { fs.symlinkSync(outside, dir, 'junction'); } catch (_) { return; }
-  const res = Store.deleteModel(base, 'Xenova/whisper-tiny');
-  assert.equal(res.ok, true);
-  assert.equal(fs.readFileSync(sentinel, 'utf8'), 'keep', 'target contents untouched');
 });
 
 // ---------- file association ----------

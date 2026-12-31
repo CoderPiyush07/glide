@@ -5,9 +5,9 @@ const path = require('node:path');
 const vm = require('node:vm');
 const C = require('../src/captions-core.js');
 
-const { LANGUAGES, normalizeSegments, captionAt, splitLongSegments, mixToMono16k, formatTimestamp } = C;
+const { normalizeSegments, captionAt, splitLongSegments, mixToMono16k, formatTimestamp } = C;
 
-// ---------- UMD / LANGUAGES ----------
+// ---------- UMD / TinyASR pack ----------
 
 test('UMD: exposes window.GlideCaptions without CommonJS', () => {
   const src = fs.readFileSync(path.join(__dirname, '..', 'src', 'captions-core.js'), 'utf8');
@@ -18,17 +18,16 @@ test('UMD: exposes window.GlideCaptions without CommonJS', () => {
   assert.equal(sandbox.GlideCaptions.formatTimestamp(61000), '01:01');
 });
 
-test('LANGUAGES: auto/hi/en with transformers.js whisper names', () => {
-  assert.deepEqual(LANGUAGES, [
-    { id: 'auto', label: 'Auto detect', whisper: null },
-    { id: 'hi', label: 'Hindi / Hinglish', whisper: 'hindi' },
-    { id: 'en', label: 'English', whisper: 'english' },
-  ]);
+test('TinyASR English pack is the only captions pack', () => {
+  assert.equal(C.TINYASR_PACK.lang, 'en');
+  assert.equal(C.TINYASR_PACK.file, 'en-ru-uk.tzf.gz');
+  assert.equal(C.tinyAsrPackForLang().lang, 'en');
+  assert.equal(C.LANGUAGES, undefined);
 });
 
 // ---------- normalizeSegments ----------
 
-test('normalize: whisper timestamp chunks (seconds) become integer ms', () => {
+test('normalize: TinyASR timestamp chunks (seconds) become integer ms', () => {
   const segs = normalizeSegments([
     { timestamp: [0, 1.5], text: ' Hello there' },
     { timestamp: [1.5, 3.25], text: 'general  kenobi' },

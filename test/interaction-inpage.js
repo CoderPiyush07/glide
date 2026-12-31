@@ -627,24 +627,17 @@
     await window.__glide.autosaveTick();
     // captions UI
     await clickEl(rail('captions'), 'rail captions v8');
-    check('captions panel has language/model/generate controls',
-      !!$('captionLang') && !!$('captionModel') && !!$('transcribeBtn') && !!$('captionSegList'));
-    $('captionLang').value = 'en';
-    $('captionLang').dispatchEvent(new Event('change', { bubbles: true }));
-    $('captionModel').value = 'Xenova/whisper-base';
-    $('captionModel').dispatchEvent(new Event('change', { bubbles: true }));
-    check('caption language/model selects wire to state',
-      S().captionLang === 'en' && S().captionModel === 'Xenova/whisper-base');
-    // v0.8.2 accuracy: Small option, vocab field, low-conf highlight
-    check('small model option + vocab field present',
-      !!document.querySelector('#captionModel option[value="Xenova/whisper-small"]') && !!$('captionVocab'));
+    check('captions panel: TinyASR English only, no engine/language/model pickers',
+      !!$('transcribeBtn') && !!$('captionSegList') && !!$('tinyAsrStatus') &&
+      !$('captionEngine') && !$('captionLang') && !$('captionModel') && !$('captionDevice'));
+    check('vocab field present', !!$('captionVocab'));
     $('captionVocab').value = 'Ableton, Serum';
     $('captionVocab').dispatchEvent(new Event('change', { bubbles: true }));
     check('custom vocabulary wires to state + persists',
       S().captionVocab === 'Ableton, Serum' && localStorage.getItem('glideCaptionVocab') === 'Ableton, Serum');
-    check('default model is Base', window.GlideCaptions.DEFAULT_MODEL === 'Xenova/whisper-base');
+    check('English pack is the only pack', window.GlideCaptions.TINYASR_PACK.lang === 'en');
     S().captionSegments = window.GlideCaptions.normalizeSegments(
-      [{ timestamp: [0, 0.4], text: 'hello boss' }, { timestamp: [0.4, 0.8], text: 'yeh Hinglish caption hai' }], S().duration);
+      [{ timestamp: [0, 0.4], text: 'hello boss' }, { timestamp: [0.4, 0.8], text: 'this English caption here' }], S().duration);
     window.__glide.renderCaptionSegList();
     const capRows = document.querySelectorAll('.caption-seg');
     check('caption segments render editable rows', capRows.length === 2 &&
@@ -678,14 +671,14 @@
     const loudWav = wavBlob(0.5, 1.2);
     S().mediaBlobs = { clip: null, cam: null, audio: loudWav }; S().audioBlob = loudWav;
     S().mediaPaths = { clip: null, cam: null, audio: null };
-    window.__glide.setWhisperMock(async () => ({ text: 'hello boss', chunks: [{ timestamp: [0, 1], text: 'hello boss' }] }));
+    window.__glide.setTinyAsrMock(async () => ({ text: 'hello boss', chunks: [{ timestamp: [0, 1], text: 'hello boss' }] }));
     const audioInfo = await window.__glide.refreshCaptionAudioInfo();
     check('caption audio diagnostic detects mic+system audio',
       audioInfo.status === 'detected' && /Audio detected/.test($('captionAudioStatus').textContent) &&
       /mic \+ system audio/.test($('captionAudioStatus').textContent),
       $('captionAudioStatus').textContent);
     const autoOk = await window.__glide.maybeAutoGenerateCaptions('recording', audioInfo);
-    check('auto-generate after recording produces segments (mock whisper)',
+    check('auto-generate after recording produces segments (mock TinyASR)',
       autoOk === true && S().captionSegments.length === 1 && S().captionSegments[0].text === 'hello boss',
       `segs=${JSON.stringify(S().captionSegments)} status=${$('status').textContent}`);
     // no-audio diagnostic
@@ -697,11 +690,11 @@
       $('captionAudioStatus').textContent);
     const autoNo = await window.__glide.maybeAutoGenerateCaptions('recording', noInfo);
     check('auto-generate skips no-audio clip', autoNo === false && S().captionSegments.length === 0);
-    // empty result: quiet audio + whisper hears nothing -> peak + tip in panel
+    // empty result: quiet audio + TinyASR hears nothing -> peak + tip in panel
     const quietWav = wavBlob(0.005, 1.2);
     S().mediaBlobs = { clip: null, cam: null, audio: quietWav }; S().audioBlob = quietWav;
     S().audioSources = ['mic'];
-    window.__glide.setWhisperMock(async () => ({ text: '', chunks: [] }));
+    window.__glide.setTinyAsrMock(async () => ({ text: '', chunks: [] }));
     const emptyOk = await window.__glide.generateCaptions();
     check('empty transcription shows peak level + tip in panel, not generic note',
       emptyOk === false && /no speech/.test(S().captionError || '') && /peak level/.test(S().captionError || '') &&
@@ -709,14 +702,14 @@
       /Retry/.test($('transcribeBtn').textContent),
       S().captionError);
     // hard error surfaces in panel with retry
-    window.__glide.setWhisperMock(async () => { throw new Error('model download failed: HTTP 503 (check internet)'); });
+    window.__glide.setTinyAsrMock(async () => { throw new Error('pack download failed: HTTP 503 (check internet)'); });
     S().mediaBlobs = { clip: null, cam: null, audio: loudWav }; S().audioBlob = loudWav;
     const errOk = await window.__glide.generateCaptions();
     check('generate failure surfaces error in panel (not only status)',
-      errOk === false && /model download failed/.test($('captionErrorText').textContent) &&
+      errOk === false && /pack download failed/.test($('captionErrorText').textContent) &&
       !$('captionError').classList.contains('hidden') && !!$('captionRetryBtn'),
       $('captionErrorText').textContent);
-    window.__glide.setWhisperMock(null);
+    window.__glide.setTinyAsrMock(null);
     S().sourceKind = prevCapState.kind; S().mediaBlobs = prevCapState.blobs;
     S().mediaPaths = prevCapState.paths; S().audioBlob = prevCapState.audioBlob;
     S().captionSegments = prevCapState.segs; S().audioSources = prevCapState.sources;
@@ -734,57 +727,17 @@
       /1280×720/.test($('exportOptNote').textContent), $('exportOptNote').textContent);
     const dims720 = window.GlideExportOptions.exportDimensions('9:16', '720', 1920, 1080);
     check('export dimensions 9:16 720p', dims720.width === 720 && dims720.height === 1280);
-    // ---- v0.9 GPU captions toggle + fallback (VM has no WebGPU adapter) ----
-    await clickEl(rail('captions'), 'rail captions v9');
-    check('caption device toggle + medium model present',
-      !!$('captionDevice') && !!$('captionDeviceStatus') &&
-      !!document.querySelector('#captionModel option[value="Xenova/whisper-medium"]'));
-    $('captionDevice').value = 'gpu';
-    $('captionDevice').dispatchEvent(new Event('change', { bubbles: true }));
-    check('caption device gpu wires to state + persists',
-      S().captionDevice === 'gpu' && localStorage.getItem('glideCaptionDevice') === 'gpu');
-    const probe = await window.__glide.probeWebGpu();
-    window.__glide.setWhisperMock(async () => ({ text: 'gpu fallback test', chunks: [{ timestamp: [0, 1], text: 'gpu fallback test' }] }));
-    S().sourceKind = 'recording'; S().audioSources = ['mic']; S().captionSegments = [];
-    const fbWav = wavBlob(0.5, 1.2);
-    S().mediaBlobs = { clip: null, cam: null, audio: fbWav }; S().audioBlob = fbWav;
-    S().mediaPaths = { clip: null, cam: null, audio: null };
-    const fbOk = await window.__glide.generateCaptions();
-    check('gpu preference falls back to CPU when no adapter, captions still generate',
-      fbOk === true && (probe.available
-        ? S().captionDeviceActive === 'webgpu'
-        : S().captionDeviceActive === 'wasm' && /CPU/.test($('captionDeviceStatus').textContent)),
-      `probe=${JSON.stringify(probe)} active=${S().captionDeviceActive} status=${$('captionDeviceStatus').textContent}`);
-    window.__glide.setWhisperMock(null);
-    $('captionDevice').value = 'auto';
-    $('captionDevice').dispatchEvent(new Event('change', { bubbles: true }));
-    S().sourceKind = prevCapState.kind; S().mediaBlobs = prevCapState.blobs;
-    S().mediaPaths = prevCapState.paths; S().audioBlob = prevCapState.audioBlob;
-    S().captionSegments = prevCapState.segs; S().audioSources = prevCapState.sources;
-    window.__glide.setCaptionError(null); window.__glide.renderCaptionSegList();
-    // ---- v0.9.2 model cache badges / delete / cancel ----
-    await window.__glide.refreshCaptionModelStatus();
-    check('model dropdown shows Downloaded badge + selected cache status',
-      /Downloaded/.test(document.querySelector('#captionModel option[value="Xenova/whisper-base"]').textContent) &&
-      /Downloaded/.test($('captionModelStatus').textContent) &&
-      /no re-download/.test($('captionModelStatus').textContent),
-      $('captionModelStatus').textContent);
-    check('model delete + download cancel controls present',
-      !!$('captionModelDelete') && !!$('modelDownloadCancel'));
+    // ---- TinyASR English pack status / delete / cancel ----
+    await clickEl(rail('captions'), 'rail captions tinyasr');
+    await window.__glide.refreshTinyAsrStatus();
+    check('TinyASR English pack status shown',
+      /TinyASR English pack/.test($('tinyAsrStatus').textContent), $('tinyAsrStatus').textContent);
+    check('pack delete + download cancel controls present',
+      !!$('tinyAsrDelete') && !!$('modelDownloadCancel'));
     $('modelDownloadCancel').classList.remove('hidden');
-    await clickEl($('modelDownloadCancel'), 'model download cancel');
+    await clickEl($('modelDownloadCancel'), 'pack download cancel');
     check('download cancel keeps partial-for-resume status',
       /partial file kept/.test($('status').textContent), $('status').textContent);
-    await clickEl($('captionModelDelete'), 'delete selected model');
-    await sleep(80);
-    check('delete selected model reports freed space',
-      /model deleted/.test($('status').textContent), $('status').textContent);
-    const fallbackDecision = window.GlideCaptions.fallbackDownloadDecision(
-      { variants: { cpu: { complete: false, missingBytes: 740000000 } } }, 'cpu');
-    check('uncached CPU fallback requires confirmation, not silent download',
-      fallbackDecision.action === 'confirm-download' && fallbackDecision.missingBytes === 740000000);
-    check('Turing initial variant is gpu-fp32, never CPU quantized',
-      window.GlideCaptions.initialWhisperVariant('webgpu', false) === 'gpu-fp32');
 
     // ---- v0.9.3 anti-freeze: stages+elapsed+cancel, responsive UI,
     // error recovery buttons, stall timeout, failure memory ----
@@ -793,9 +746,8 @@
     const v93Wav = wavBlob(0.5, 1.2);
     S().mediaBlobs = { clip: null, cam: null, audio: v93Wav }; S().audioBlob = v93Wav;
     S().mediaPaths = { clip: null, cam: null, audio: null };
-    localStorage.removeItem('glideCaptionFailure');
-    // long mock load/transcribe: UI must stay responsive, Cancel must work
-    window.__glide.setWhisperMock(async () => { await sleep(6000);
+        // long mock load/transcribe: UI must stay responsive, Cancel must work
+    window.__glide.setTinyAsrMock(async () => { await sleep(6000);
       return { text: 'too late', chunks: [{ timestamp: [0, 1], text: 'too late' }] }; });
     const longPromise = window.__glide.generateCaptions();
     await sleep(600);
@@ -814,39 +766,32 @@
     check('cancel terminates job, cancelled error + recovery buttons shown',
       cancelOk === false && S().transcribing === false &&
       /cancelled/i.test(S().captionError || '') &&
-      !!$('captionRetryBtn') && !!$('captionUseSmallBtn') && !!$('captionUseCpuBtn'),
+      !!$('captionRetryBtn') && !$('captionUseSmallBtn') && !$('captionUseCpuBtn'),
       S().captionError);
-    // hard failure -> exact error, then Use Small recovers
-    window.__glide.setWhisperMock(async () => { throw new Error('WebGPU device lost (simulated OOM)'); });
-    S().captionModel = 'Xenova/whisper-medium';
+    // hard failure -> exact error, then Retry recovers
+    window.__glide.setTinyAsrMock(async () => { throw new Error('TinyASR worker exploded (simulated)'); });
     const failOk = await window.__glide.generateCaptions();
-    check('one attempt only: friendly error + raw Details + Retry/Use Small/Use CPU, failure remembered',
-      failOk === false && /out of GPU memory/.test($('captionErrorText').textContent) && /device lost/.test($('captionErrorRaw').textContent) &&
-      /Medium failed last time/.test(localStorage.getItem('glideCaptionFailure') || '') === false &&
-      JSON.parse(localStorage.getItem('glideCaptionFailure')).modelId === 'Xenova/whisper-medium',
+    check('one attempt only: error + raw Details + Retry',
+      failOk === false && /TinyASR worker exploded/.test($('captionErrorText').textContent) &&
+      !!$('captionRetryBtn'),
       $('captionErrorText').textContent);
-    window.__glide.setWhisperMock(async () => ({ text: 'small works', chunks: [{ timestamp: [0, 1], text: 'small works' }] }));
-    await clickEl($('captionUseSmallBtn'), 'use small recovery');
+    window.__glide.setTinyAsrMock(async () => ({ text: 'retry works', chunks: [{ timestamp: [0, 1], text: 'retry works' }] }));
+    await clickEl($('captionRetryBtn'), 'retry recovery');
     await sleep(700);
-    check('Use Small switches model, clears failure memory, generates',
-      S().captionModel === 'Xenova/whisper-small' && S().captionSegments.length === 1 &&
-      !localStorage.getItem('glideCaptionFailure'),
-      `model=${S().captionModel} segs=${JSON.stringify(S().captionSegments)}`);
+    check('Retry generates after failure',
+      S().captionSegments.length === 1 && S().captionSegments[0].text === 'retry works',
+      `segs=${JSON.stringify(S().captionSegments)}`);
     // stall timeout: no progress -> error, not infinite stuck
     S().captionSegments = []; S().captionStallOverrideMs = 300;
-    window.__glide.setWhisperMock(async () => { await sleep(6000);
+    window.__glide.setTinyAsrMock(async () => { await sleep(6000);
       return { text: 'stuck', chunks: [{ timestamp: [0, 1], text: 'stuck' }] }; });
     const stallOk = await window.__glide.generateCaptions();
     check('stall timeout stops stuck job with explicit error',
       stallOk === false && /stalled/.test(S().captionError || '') && S().transcribing === false,
       S().captionError);
     delete S().captionStallOverrideMs;
-    window.__glide.setWhisperMock(null);
-    S().captionModel = 'Xenova/whisper-base';
-    if ($('captionModel')) $('captionModel').value = S().captionModel;
-    localStorage.setItem('glideCaptionModel', S().captionModel);
-    localStorage.removeItem('glideCaptionFailure');
-    S().sourceKind = prevCapState.kind; S().mediaBlobs = prevCapState.blobs;
+    window.__glide.setTinyAsrMock(null);
+        S().sourceKind = prevCapState.kind; S().mediaBlobs = prevCapState.blobs;
     S().mediaPaths = prevCapState.paths; S().audioBlob = prevCapState.audioBlob;
     S().captionSegments = prevCapState.segs; S().audioSources = prevCapState.sources;
     window.__glide.setCaptionError(null); window.__glide.renderCaptionSegList();
@@ -1138,7 +1083,7 @@
     // diagnostic names voiceover, music never a caption source.
     S().captionsOn = true; S().captionAuto = true;
     S().captionSegments = [{ id: 0, start: 0, end: 1000, text: 'old stale line' }];
-    window.__glide.setWhisperMock(async () => ({
+    window.__glide.setTinyAsrMock(async () => ({
       text: 'voiceover words here',
       chunks: [{ text: ' voiceover words here', timestamp: [2.5, 4.4] }],
     }));
@@ -1162,7 +1107,7 @@
     check('voiceover with auto off marks captions stale + prompts Generate',
       S().captionStale === true && /Generate captions/.test($('captionNote').textContent),
       $('captionNote').textContent);
-    window.__glide.setWhisperMock(null);
+    window.__glide.setTinyAsrMock(null);
     window.__glide.resetTimeline();
     await sleep(80);
     S().captionSegments = []; S().captionStale = false; S().captionAuto = true;
@@ -1471,7 +1416,7 @@
       ['hidden','clip'].includes(getComputedStyle($('timelineScroll')).overflowX),
       `reset ${resetR.left}-${resetR.right} area ${areaR.left}-${areaR.right} bar ${bar132.scrollWidth}/${bar132.clientWidth}`);
     await clickEl(rail('captions'), 'rail captions v132');
-    const sel132 = $('captionModel').getBoundingClientRect();
+    const sel132 = $('tinyAsrStatus').getBoundingClientRect();
     const panelR132 = $('panel').getBoundingClientRect();
     check('layout fit: caption model select inside panel',
       sel132.left >= panelR132.left && sel132.right <= panelR132.right + 1,
@@ -1504,7 +1449,7 @@
       Math.max(...Array.from(capMix14.audio.slice(5 * 16000, 6 * 16000)).map(Math.abs)) > 0.05,
       JSON.stringify(capMix14.sources));
     S().captionsOn = true;
-    window.__glide.setWhisperMock(async () => ({
+    window.__glide.setTinyAsrMock(async () => ({
       text: 'first part second part',
       chunks: [
         { text: ' first part', timestamp: [1.0, 2.8] },
@@ -1522,7 +1467,7 @@
     window.__glide.render(4000);
     check('v14 manual caption line does not mask transcript gaps',
       !window.__glide.lastCaptionRect, JSON.stringify(window.__glide.lastCaptionRect));
-    window.__glide.setWhisperMock(null);
+    window.__glide.setTinyAsrMock(null);
     // clip mute toggle on lane + panel sync + captions note
     await clickEl($('clipMuteBtn'), 'clip lane mute');
     check('v14 clip lane mute obvious + panel/settings sync + status',
@@ -1855,7 +1800,7 @@
     ];
     window.__glide.renderCaptionSegList();
     S().captionAuto = true; S().captionsOn = true;
-    window.__glide.setWhisperMock(async () => ({
+    window.__glide.setTinyAsrMock(async () => ({
       text: 'line b rebuilt', chunks: [{ text: ' line b rebuilt', timestamp: [6.0, 7.9] }],
     }));
     const voA154 = S().voiceovers.find((v) => v.start === 1000);
@@ -1867,7 +1812,7 @@
       !S().captionSegments.some((c) => c.text === 'line a') &&
       S().captionSegments.some((c) => /line b/.test(c.text)),
       JSON.stringify(S().captionSegments.map((c) => c.text)));
-    window.__glide.setWhisperMock(null);
+    window.__glide.setTinyAsrMock(null);
     window.__glide.resetTimeline(); await sleep(80);
     S().captionSegments = []; S().captionAuto = true; window.__glide.renderCaptionSegList();
 

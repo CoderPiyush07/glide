@@ -25,7 +25,7 @@ test('native helper supports exclude-rect freeze fallback', () => {
   assert.match(cpp, /frozenRect/);
 });
 
-test('model download uses Electron net + byte verification + corrupt-cache rejection', () => {
+test('TinyASR pack download uses Electron net + hash verification', () => {
   const main = read('src/main.js');
   assert.match(main, /net\.fetch\(url/);
   // v0.16.2: downloader extracted to src/model-download.js
@@ -33,8 +33,9 @@ test('model download uses Electron net + byte verification + corrupt-cache rejec
   assert.match(dl, /makeHttpsTransport/); // direct-https fallback attempt
   assert.match(dl, /incomplete download/);
   assert.match(main, /createDownloader/);
-  assert.match(main, /modelStore\.ensureModel/);
-  assert.match(read('src/model-store.js'), /MANIFEST_NAME/);
+  assert.match(main, /tinyAsrStore\.ensurePack/);
+  assert.match(read('src/tinyasr-store.js'), /MANIFEST_NAME/);
+  assert.match(read('src/tinyasr-store.js'), /sha256/);
 });
 
 test('captions panel has auto toggle, audio diagnostic, error + retry', () => {
