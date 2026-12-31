@@ -10,7 +10,6 @@ const Ann = window.GlideAnnotations;
 const Presets = window.GlidePresets;
 const Aud = window.GlideAudioTracks;
 const ClipSegs = window.GlideClipSegments;
-const Tighten = window.GlideTighten;
 const Tracks = window.GlideTracks;
 const Perf = window.GlidePerf;
 const Report = window.GlideReport;
@@ -7046,34 +7045,6 @@ function renderCaptionSegList() {
 }
 if ($('captionText')) $('captionText').addEventListener('input', () => { state.manualCaptionSuppressed = false; markPreviewDirty(); });
 if ($('transcribeBtn')) $('transcribeBtn').addEventListener('click', () => generateCaptions());
-let tightenPlan=null;
-function tightenOpts(){return{strength:$('tightenStrength')?Number($('tightenStrength').value):50,cutFillers:!!($('tightenFillers')&&$('tightenFillers').checked)};}
-function tightenStrengthLabel(v){return v<35?'Gentle':v>65?'Aggressive':'Balanced';}
-function previewTighten(){
-  const box=$('tightenPreview');box.classList.remove('hidden');box.textContent='';
-  if(!state.captionSegments.length){box.textContent='Generate captions first — AI Tighten uses their timestamps.';return;}
-  tightenPlan=Tighten.analyze(state.captionSegments,state.duration,tightenOpts());
-  if(!tightenPlan.cuts.length){box.textContent='Already tight — no silences over '+(tightenPlan.minGapMs/1000).toFixed(1)+'s found. Try a higher strength.';return;}
-  const head=document.createElement('div');head.className='note';
-  head.textContent=`${tightenPlan.cuts.length} cuts · saves ${(tightenPlan.savedMs/1000).toFixed(1)}s`+(tightenPlan.fillerCount?` · ${tightenPlan.fillerCount} filler`:'');
-  box.appendChild(head);
-  tightenPlan.cuts.slice(0,20).forEach(c=>{const r=document.createElement('div');r.className='note';r.textContent=`✂ ${fmtTime(c.start)}–${fmtTime(c.end)} ${c.reason}`;box.appendChild(r);});
-  const row=document.createElement('div');row.className='chip-row';
-  const apply=document.createElement('button');apply.className='chip sel';apply.textContent='Apply cuts';
-  const cancel=document.createElement('button');cancel.className='chip';cancel.textContent='Cancel';
-  cancel.addEventListener('click',()=>{tightenPlan=null;box.classList.add('hidden');});
-  apply.addEventListener('click',()=>{
-    if(!tightenPlan)return;pushHistory();
-    state.clipSegments=ClipSegs.normalizeClipSegments(Tighten.applyToClipSegments(tightenPlan.keep,state.clipSegments),state.duration);
-    state.selectedClipSeg=state.clipSegments[0];state.clipPlayIndex=0;
-    setStatus(`AI Tighten applied — saved ${(tightenPlan.savedMs/1000).toFixed(1)}s. Ctrl+Z to undo.`);
-    tightenPlan=null;box.classList.add('hidden');renderAllLanes();updateTimelineActions();markPreviewDirty();
-  });
-  row.appendChild(apply);row.appendChild(cancel);box.appendChild(row);
-}
-if($('tightenBtn'))$('tightenBtn').addEventListener('click',previewTighten);
-if($('tightenStrength'))$('tightenStrength').addEventListener('input',e=>{if($('tightenStrengthVal'))$('tightenStrengthVal').textContent=tightenStrengthLabel(Number(e.target.value));if(tightenPlan)previewTighten();});
-if($('tightenFillers'))$('tightenFillers').addEventListener('change',()=>{if(tightenPlan)previewTighten();});
 
 if ($('captionRetryBtn')) $('captionRetryBtn').addEventListener('click', () => generateCaptions());
 if ($('captionCancelBtn')) $('captionCancelBtn').addEventListener('click', () => cancelCaptions());

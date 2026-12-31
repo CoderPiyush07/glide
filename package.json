@@ -1,6 +1,6 @@
 {
   "name": "glide",
-  "version": "0.18.1",
+  "version": "0.18.2",
   "description": "Glide — Screen Studio-style screen recorder for Windows",
   "main": "src/main.js",
   "scripts": {

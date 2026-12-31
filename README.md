@@ -35,7 +35,6 @@ Glide is not a 1:1 clone of anything. It covers the core recording-and-polish fl
 - Native capture records **without the real cursor** and logs your clicks, so Glide redraws one smoothed cursor — never two.
 - Auto-zoom springs into every click and back out. Every zoom is an editable timeline block: drag, resize, retime, delete.
 - **Hinglish captions** with Whisper running fully on your PC (CPU or GPU), word-level timing, styled and draggable. First use downloads the model you pick; after that it's offline.
-- **AI Tighten** — conservative one-click silence cut from caption timestamps: only gaps over 1.5s by default, 0.5s padding kept around speech, filler words kept unless you enable them, strength slider for more/less. Local, instant, preview before applying, undoable.
 - **Voiceover in pieces** — record multiple segments over the playing video, captions regenerate from your voice, and background music ducks under you automatically.
 - A real timeline: split, duplicate and delete clip segments; zoom, speed, camera, annotation, music and voiceover blocks; add your own tracks.
 - Annotations — text, arrows, and blur/mosaic masks for hiding private stuff on screen.
