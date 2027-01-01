@@ -187,3 +187,12 @@ footer nav a:hover{color:var(--text)}
 @media (prefers-reduced-motion:reduce){
   html{scroll-behavior:auto}
 }
+
+.privacy{max-width:860px;padding-top:clamp(4rem,9vw,7rem);padding-bottom:clamp(4rem,8vw,6rem)}
+.privacy h1{max-width:16ch;margin-bottom:1rem}
+.privacy-updated{font-family:var(--mono);font-size:.85rem;color:var(--muted);margin-bottom:3rem}
+.privacy section{padding:2rem 0;border-top:1px solid var(--line)}
+.privacy h2{font-size:clamp(1.35rem,3vw,1.9rem);margin-bottom:1rem}
+.privacy p{color:var(--muted)}
+.privacy strong{color:var(--text)}
+.privacy a{text-decoration-color:var(--accent);text-underline-offset:3px}
