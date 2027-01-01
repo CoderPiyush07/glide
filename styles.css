@@ -233,7 +233,7 @@ body{animation:dotDrift 11s linear infinite}
 .chip-l2,.chip-r2{animation-delay:-1.6s}
 .chip-l3,.chip-r3{animation-delay:-3.1s}
 @keyframes chipFloat{from{transform:rotate(var(--r,0deg)) translateY(-5px)}to{transform:rotate(var(--r,0deg)) translateY(6px)}}
-.side-word{animation:wordGlow 8s ease-in-out infinite alternate}
+.side-word{animation:wordFloat 6s ease-in-out infinite alternate;will-change:transform,filter}
 @keyframes wordGlow{from{-webkit-text-stroke-color:rgba(139,108,255,.25)}to{-webkit-text-stroke-color:rgba(139,108,255,.6)}}
 .scroll-progress{position:fixed;top:0;left:0;height:3px;width:0;background:var(--accent);z-index:20;
   box-shadow:0 0 12px rgba(139,108,255,.8)}
@@ -259,4 +259,17 @@ body{animation:dotDrift 11s linear infinite}
   0%{opacity:.38;transform:translateY(-5px) rotate(-.5deg) scale(1);filter:brightness(.9)}
   50%{opacity:.62;filter:brightness(1.4)}
   100%{opacity:.45;transform:translateY(7px) rotate(.5deg) scale(1.04);filter:brightness(1.05)}
+}
+
+.word-r{animation-delay:-3s}
+@keyframes wordFloat{
+  0%{transform:translateY(calc(-50% - 14px));filter:blur(1.1px);-webkit-text-stroke-color:rgba(139,108,255,.28)}
+  50%{filter:blur(.2px);-webkit-text-stroke-color:rgba(139,108,255,.62)}
+  100%{transform:translateY(calc(-50% + 14px));filter:blur(1.1px);-webkit-text-stroke-color:rgba(139,108,255,.34)}
+}
+.word-l{animation-name:wordFloatL}
+@keyframes wordFloatL{
+  0%{transform:translateY(calc(-50% + 14px)) rotate(180deg);filter:blur(1.1px);-webkit-text-stroke-color:rgba(139,108,255,.28)}
+  50%{filter:blur(.2px);-webkit-text-stroke-color:rgba(139,108,255,.62)}
+  100%{transform:translateY(calc(-50% - 14px)) rotate(180deg);filter:blur(1.1px);-webkit-text-stroke-color:rgba(139,108,255,.34)}
 }
