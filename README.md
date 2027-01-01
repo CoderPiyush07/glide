@@ -3,9 +3,9 @@
 </p>
 
 <p align="center">
-  <img src="docs/assets/demo.gif" alt="15-second Glide demo — a raw, jittery screen recording becomes a zoomed, captioned clip with a smooth cursor" width="100%">
+  <img src="docs/assets/demo.gif" alt="Glide demo — a raw screen recording becomes polished with auto-zoom, a smooth cursor, backgrounds and offline captions" width="100%">
   <br>
-  <sub><strong>Raw recording → Glide:</strong> auto-zoom on clicks, smooth cursor, English captions. 15 seconds, no timeline wrestling.</sub>
+  <sub><strong>Raw recording → Glide:</strong> auto-zoom on clicks, smooth cursor, backgrounds, offline English captions. No timeline wrestling.</sub>
 </p>
 
 <h3 align="center">A free, open-source Screen Studio alternative<br>for Windows creators.</h3>
