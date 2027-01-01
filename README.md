@@ -2,6 +2,12 @@
   <img src="docs/assets/banner-purple.png" alt="Glide — Record. Glide zooms. You just post. Free, open-source screen recorder and editor for Windows creators" width="100%">
 </p>
 
+<p align="center">
+  <img src="docs/assets/demo.gif" alt="15-second Glide demo — a raw, jittery screen recording becomes a zoomed, captioned clip with a smooth cursor" width="100%">
+  <br>
+  <sub><strong>Raw recording → Glide:</strong> auto-zoom on clicks, smooth cursor, English captions. 15 seconds, no timeline wrestling.</sub>
+</p>
+
 <h3 align="center">A free, open-source Screen Studio alternative<br>for Windows creators.</h3>
 
 <p align="center">
@@ -63,7 +69,15 @@ Download the latest build from the [GitHub Releases](https://github.com/CoderPiy
 - **`Glide-Setup-<version>.exe`** — recommended. Per-user install, no admin needed, Start Menu shortcut, and `.glide` files open in Glide on double-click.
 - **`Glide-Portable-<version>.zip`** — unzip anywhere and run `Glide.exe`. No install, no file association.
 
-> **SmartScreen warning?** The installer isn't code-signed yet, so Windows may warn on first run. Click **More info → Run anyway**. Only download Glide from this repo's releases.
+#### Windows SmartScreen warning?
+
+The installer isn't code-signed yet, so Windows may warn on first run. That's expected — click **More info**, then **Run anyway**:
+
+<p align="center">
+  <img src="docs/assets/smartscreen-run-anyway.png" alt="Windows SmartScreen: click More info, then Run anyway to start the Glide installer" width="100%">
+</p>
+
+Only download Glide from this repo's releases — if you got the installer anywhere else, don't run it.
 
 **Updates:** Glide checks this repo's GitHub Releases on launch (and via Settings → Check for updates). Installed copies can download the new `Glide-Setup` installer in-app — settings, projects and the caption pack are kept; the portable zip opens the release page instead. The installer isn't code-signed yet, so SmartScreen may warn on update too (More info → Run anyway).
 
