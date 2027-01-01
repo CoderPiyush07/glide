@@ -31,10 +31,6 @@ Glide is not a 1:1 clone of anything. It covers the core recording-and-polish fl
 > [!WARNING]
 > Glide is a young side project, not a big-company product. You'll probably hit bugs. File them — issues and pull requests are genuinely welcome, and fixes ship fast.
 
-<p align="center">
-  <img src="docs/assets/editor.jpg?v=metal1" alt="Glide editor with auto-zoom timeline" width="100%">
-</p>
-
 ## Core Features
 
 - Record your full screen or a single window, with microphone, system audio and an optional webcam bubble.
