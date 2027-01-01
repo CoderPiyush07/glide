@@ -11,6 +11,7 @@ const reportConfig = require('./report-config');
 const bugReport = require('./report');
 const updateCore = require('./update');
 const updateDownload = require('./update-download');
+const windowsOcr = require('./windows-ocr');
 
 let win = null;
 let overlayWin = null;
@@ -1481,6 +1482,7 @@ app.whenReady().then(() => {
   // Renderer sends only 'en'; pack files, URLs and caps are allowlisted
   // in tinyasr-store.js / model-store.js.
   const tinyAsrDownloads = new Map(); // lang -> {controller, promise}
+  handleMain('glide:privacy-ocr', (_e, arg) => windowsOcr.ocrPngDataUrl(arg && arg.dataUrl));
   handleMain('glide:tinyasr-status', (_e, arg) => {
     try {
       const base = modelsBase();

@@ -43,6 +43,7 @@ contextBridge.exposeInMainWorld('glideAPI', {
   confirmDialog: (opts) => ipcRenderer.invoke('glide:confirm', opts),
   reportContext: () => ipcRenderer.invoke('glide:report-context'),
   reportSubmit: (report) => ipcRenderer.invoke('glide:report-submit', report),
+  privacyOcr: (dataUrl) => ipcRenderer.invoke('glide:privacy-ocr', { dataUrl }),
   tinyAsrEnsure: (lang) => ipcRenderer.invoke('glide:tinyasr-ensure', { lang }),
   tinyAsrStatus: (lang) => ipcRenderer.invoke('glide:tinyasr-status', lang ? { lang } : null),
   tinyAsrDelete: (lang) => ipcRenderer.invoke('glide:tinyasr-delete', { lang }),

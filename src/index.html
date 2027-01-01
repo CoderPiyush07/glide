@@ -345,6 +345,12 @@
           <button class="chip" id="annDel">Delete</button>
         </div>
       </div>
+      <div class="panel-head sub-head"><span>PRIVACY SHIELD</span></div>
+      <span class="note">Offline scan with Windows built-in OCR. Finds emails, API keys, tokens, phone numbers, passwords and OTPs, then adds tracked blur masks. Review every find before export — arbitrary secrets without a label can be missed.</span>
+      <button class="chip wide primary-chip" id="privacyScanBtn"><span class="icon" data-icon="blur" data-icon-size="14"></span>Scan recording</button>
+      <button class="chip wide hidden" id="privacyCancelBtn">Cancel scan</button>
+      <span class="note" id="privacyStatus">Not scanned yet.</span>
+      <div id="privacyList"></div>
       <div class="panel-head sub-head"><span>ANNOTATIONS</span></div>
       <div id="annList"><span class="note">None yet.</span></div>
     </div>
@@ -734,6 +740,7 @@
 <script src="pause-clock.js"></script>
 <script src="export-options.js"></script>
 <script src="annotations.js"></script>
+<script src="privacy-shield.js"></script>
 <script src="presets.js"></script>
 <script src="audio-tracks.js"></script>
 <script src="clip-segments.js"></script>

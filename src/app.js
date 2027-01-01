@@ -7,6 +7,7 @@ const Caps = window.GlideCaptions;
 const PauseClock = window.GlidePause;
 const XOpts = window.GlideExportOptions;
 const Ann = window.GlideAnnotations;
+const Privacy = window.GlidePrivacy;
 const Presets = window.GlidePresets;
 const Aud = window.GlideAudioTracks;
 const ClipSegs = window.GlideClipSegments;
@@ -1667,7 +1668,30 @@ function renderAnnotationBlocks() {
     (laneWrapFor(Tracks.blockTrackId(state.tracks, a, 'annotation'), 'annotationBlocks') || wrap).appendChild(b);
   }
 }
+function renderPrivacyList() {
+  const list = $('privacyList'); if (!list) return;
+  const items = state.annotations.filter((a) => a.privacy);
+  list.innerHTML = '';
+  if (!items.length) return;
+  items.slice().sort((x, y) => x.start - y.start).forEach((a) => {
+    const row = document.createElement('div');
+    row.className = 'ann-row' + (a.enabled ? '' : ' off');
+    row.innerHTML = `<div class="ann-row-main"><span class="ann-row-name"></span>
+      <span class="ann-row-meta"></span></div>
+      <button class="row-icon-btn" title="${a.enabled ? 'Disable' : 'Enable'} blur">${window.GlideIcons.svg(a.enabled ? 'eye' : 'eyeOff', 15)}</button>`;
+    row.querySelector('.ann-row-name').textContent = Ann.label(a);
+    row.querySelector('.ann-row-meta').textContent = `${fmtTime(a.start)}–${fmtTime(a.end)} · tracked blur`;
+    row.querySelector('.ann-row-main').addEventListener('click', () => selectAnnotation(a, true));
+    row.querySelector('.row-icon-btn').addEventListener('click', () => {
+      pushHistory(); a.enabled = !a.enabled;
+      renderAnnotationBlocks(); renderAnnList(); syncAnnEditor();
+      setStatus(`${Ann.label(a)} ${a.enabled ? 'enabled' : 'disabled — export will show it, careful'}.`);
+    });
+    list.appendChild(row);
+  });
+}
 function renderAnnList() {
+  renderPrivacyList();
   const list = $('annList');
   if (!list) return;
   list.innerHTML = '';
@@ -1774,12 +1798,12 @@ function applyAnnTiming() {
 // all three go through render(). Selection handles are preview-only.
 const annTempCanvas = document.createElement('canvas');
 const annMosaicCanvas = document.createElement('canvas'); // reused, not per-frame
-function drawAnnotations(t, W, H) {
+function drawAnnotations(t, W, H, geom) {
   const visible = Ann.visibleAt(state.annotations.filter((a) => !Tracks.isMuted(state.tracks, a, 'annotation')), t);
   const order = { blur: 0, arrow: 1, text: 2 };
   visible.sort((a, b) => order[a.type] - order[b.type]);
   for (const a of visible) {
-    const entry = Ann.entryState(a, t);
+    const entry = a.privacy ? { alpha: 1, scale: 1 } : Ann.entryState(a, t);
     ctx.save();
     ctx.globalAlpha = entry.alpha;
     const b = Ann.bounds(a);
@@ -1788,7 +1812,17 @@ function drawAnnotations(t, W, H) {
       ctx.translate(cx, cy); ctx.scale(entry.scale, entry.scale); ctx.translate(-cx, -cy);
     }
     if (a.type === 'blur') {
-      const x = a.x * W, y = a.y * H, w = Math.max(8, a.w * W), h = Math.max(8, a.h * H);
+      let bx = a.x, by = a.y, bw = a.w, bh = a.h;
+      if (a.privacy && a.keyframes && a.keyframes.length) {
+        const kb = Privacy.boxAt(a.keyframes, t);
+        if (kb && geom) { // source-normalized -> stage via padding + zoom crop
+          bx = (geom.vx + ((kb.x - geom.crop.x) / geom.crop.w) * geom.vw) / W;
+          by = (geom.vy + ((kb.y - geom.crop.y) / geom.crop.h) * geom.vh) / H;
+          bw = (kb.w / geom.crop.w) * geom.vw / W;
+          bh = (kb.h / geom.crop.h) * geom.vh / H;
+        } else if (kb) { bx = kb.x; by = kb.y; bw = kb.w; bh = kb.h; }
+      }
+      const x = bx * W, y = by * H, w = Math.max(8, bw * W), h = Math.max(8, bh * H);
       const tw = Math.max(2, Math.round(w)), th = Math.max(2, Math.round(h));
       if (annTempCanvas.width !== tw) annTempCanvas.width = tw;
       if (annTempCanvas.height !== th) annTempCanvas.height = th;
@@ -2537,7 +2571,7 @@ function render(t) {
     }
   } else lastCamBubble = null;
 
-  drawAnnotations(t, W, H);
+  drawAnnotations(t, W, H, { crop, vx, vy, vw, vh });
 
   // Caption pill: timed TinyASR segment at playhead wins; manual line is
   // the fallback when no segment covers this moment.
@@ -4284,6 +4318,78 @@ $('addCamSegBtn').addEventListener('click', () => {
   renderCameraBlocks(); renderCamSegList(); syncCamControls(); updateTimelineActions();
   setStatus(`Camera segment added ${fmtTime(seg.start)} to ${fmtTime(seg.end)} — drag on the camera track, toggle in the list.`);
 });
+
+
+// ---------- Privacy Shield scan (offline Windows OCR, 0.1s frames) ----------
+let privacyCancel = false;
+function privacySeekVideo(ms) {
+  return new Promise((resolve) => {
+    if (state.mode === 'demo') return resolve();
+    const done = () => { srcVideo.removeEventListener('seeked', done); resolve(); };
+    srcVideo.addEventListener('seeked', done);
+    try { srcVideo.currentTime = ms / 1000; } catch (_) { done(); }
+    setTimeout(done, 1200);
+  });
+}
+async function runPrivacyScan() {
+  if (state.exporting) { setStatus('Wait for the export to finish before scanning.'); return; }
+  if (!window.glideAPI || !window.glideAPI.privacyOcr) { setStatus('Privacy Shield needs the Glide desktop app on Windows.'); return; }
+  privacyCancel = false;
+  const btn = $('privacyScanBtn'), cancelBtn = $('privacyCancelBtn'), status = $('privacyStatus');
+  btn.disabled = true; cancelBtn.classList.remove('hidden');
+  const wasPlaying = state.playing; if (wasPlaying) pause();
+  const restoreT = state.time;
+  const cap = document.createElement('canvas');
+  const samples = [];
+  try {
+    const total = Math.max(1, Math.floor(state.duration / 100));
+    for (let i = 0; i <= total; i++) {
+      if (privacyCancel) { status.textContent = 'Scan cancelled — no masks changed.'; return; }
+      const t = Math.min(state.duration - 1, i * 100);
+      status.textContent = `Scanning ${fmtTime(t)} / ${fmtTime(state.duration)} (${Math.round(i / total * 100)}%) — offline OCR…`;
+      await privacySeekVideo(t);
+      const sw = state.mode === 'demo' ? demoCanvas.width : (srcVideo.videoWidth || state.srcW);
+      const sh = state.mode === 'demo' ? demoCanvas.height : (srcVideo.videoHeight || state.srcH);
+      const scale = Math.min(1, 1600 / Math.max(1, sw));
+      cap.width = Math.max(2, Math.round(sw * scale)); cap.height = Math.max(2, Math.round(sh * scale));
+      const cctx = cap.getContext('2d');
+      if (state.mode === 'demo') { Demo.draw(demoCtx, demoCanvas.width, demoCanvas.height, t); cctx.drawImage(demoCanvas, 0, 0, cap.width, cap.height); }
+      else cctx.drawImage(srcVideo, 0, 0, cap.width, cap.height);
+      const res = await window.glideAPI.privacyOcr(cap.toDataURL('image/png'));
+      if (!res || !res.ok) throw new Error((res && res.error) || 'OCR failed');
+      const lines = (res.lines || []).map((l) => ({
+        text: l.text, x: l.x / res.width, y: l.y / res.height,
+        w: l.w / res.width, h: l.h / res.height }));
+      samples.push({ t, dets: Privacy.detect(lines) });
+    }
+    const tracks = Privacy.buildTracks(samples, state.duration);
+    pushHistory();
+    state.annotations = state.annotations.filter((a) => !a.privacy);
+    tracks.forEach((tr, i) => {
+      const k0 = tr.keyframes[0];
+      state.annotations.push(Ann.normalize({
+        id: 'privacy-' + Date.now().toString(36) + '-' + i, type: 'blur',
+        start: tr.start, end: tr.end, enabled: true,
+        x: k0.x, y: k0.y, w: k0.w, h: k0.h, x2: k0.x + k0.w, y2: k0.y + k0.h,
+        blur: 28, blurStyle: 'mosaic', shape: 'rect', entry: 'none',
+        privacy: true, privacyKind: tr.kind, keyframes: tr.keyframes,
+      }, state.duration));
+    });
+    renderAnnotationBlocks(); renderAnnList(); syncAnnEditor(); updateTimelineActions();
+    status.textContent = tracks.length
+      ? `Found ${tracks.length} sensitive item${tracks.length === 1 ? '' : 's'} — review each toggle below before export.`
+      : 'No sensitive items found. Still eyeball the recording before export.';
+    setStatus(status.textContent);
+  } catch (e) {
+    status.textContent = 'Privacy Shield scan failed: ' + e.message;
+    setStatus(status.textContent);
+  } finally {
+    btn.disabled = false; cancelBtn.classList.add('hidden');
+    seek(restoreT);
+  }
+}
+$('privacyScanBtn').addEventListener('click', runPrivacyScan);
+$('privacyCancelBtn').addEventListener('click', () => { privacyCancel = true; });
 
 // v0.10 annotate + styles panel wiring
 $('addAnnText').addEventListener('click', () => addAnnotation('text'));
