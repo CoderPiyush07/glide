@@ -214,9 +214,9 @@ footer nav a:hover{color:var(--text)}
 .chip-r1{right:-3rem;top:14%;transform:rotate(4deg)}
 .chip-r2{right:-3.5rem;top:48%;transform:rotate(-3deg)}
 .chip-r3{right:-2rem;top:82%;transform:rotate(5deg)}
-.side-word{position:absolute;z-index:0;font-family:var(--display);font-weight:800;font-size:6.5rem;line-height:1;
+.side-word{position:absolute;z-index:0;font-family:var(--display);font-weight:800;font-size:8.5rem;line-height:1;
   color:transparent;-webkit-text-stroke:1.5px rgba(139,108,255,.38);writing-mode:vertical-rl;pointer-events:none}
-.word-l{left:-11rem;top:50%;transform:translateY(-50%) rotate(180deg)}
-.word-r{right:-11rem;top:50%;transform:translateY(-50%)}
+.word-l{left:-12.5rem;top:50%;transform:translateY(-50%) rotate(180deg)}
+.word-r{right:-12.5rem;top:50%;transform:translateY(-50%)}
 @media (max-width:1500px){.side-word{display:none}}
 @media (max-width:1180px){.side-chip{display:none}}
