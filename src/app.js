@@ -3751,6 +3751,7 @@ function play() {
     }
   }
   state.playing = true;
+  document.body.classList.add('playing');
   setPlayIcon();
   if (state.mode === 'recorded') {
     const sp0 = currentSpeedAt(state.time);
@@ -3763,6 +3764,7 @@ function play() {
 }
 function pause() {
   state.playing = false;
+  document.body.classList.remove('playing');
   setPlayIcon();
   if (state.mode === 'recorded') { srcVideo.pause(); camVideo.pause(); if (state.hasAudio) audioEl.pause(); }
   musicEl.pause(); voiceEl.pause(); voiceEls.forEach((el) => el.pause());
@@ -6360,6 +6362,24 @@ function setTranscribeProgress(pct, text) {
   if (text) $('transcribeStatus').textContent = text;
 }
 let modelDownloadActive = false;
+let modelProgressWired = false;
+// Main streams TinyASR pack download progress on glide:model-progress
+// (preload: onModelProgress). Wire once; map overall 0..1 into the
+// captions stage bar (download occupies 3..76%).
+function wireModelProgress() {
+  if (modelProgressWired) return;
+  modelProgressWired = true;
+  if (!window.glideAPI || !window.glideAPI.onModelProgress) return;
+  window.glideAPI.onModelProgress((p) => {
+    if (!p || !captionJob || captionJob.stage !== 'downloading') return;
+    const overall = Math.max(0, Math.min(1, p.overall || 0));
+    const pct = 3 + overall * 73;
+    let text = `Downloading TinyASR English pack once… ${Caps.formatModelBytes(p.loaded || 0)} / ${Caps.formatModelBytes(p.total || 0)} (${Math.round(overall * 100)}%)`;
+    if (p.speedBps > 0) text += ` · ${Caps.formatModelBytes(p.speedBps)}/s`;
+    if (p.etaSeconds != null && isFinite(p.etaSeconds)) text += ` · ETA ${Math.max(0, Math.round(p.etaSeconds))}s`;
+    setCaptionStage('downloading', pct, text);
+  });
+}
 function setModelDownloadUI(active) {
   modelDownloadActive = !!active;
   const btn = $('modelDownloadCancel');

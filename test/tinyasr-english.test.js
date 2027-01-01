@@ -189,7 +189,10 @@ test('TinyASR audio prep normalizes without gating quiet onsets', () => {
 test('double cursor guard: stage hides OS cursor, redraw only for native frames', () => {
   const root = path.join(__dirname, '..');
   const css = fs.readFileSync(path.join(root, 'src/styles.css'), 'utf8');
-  assert.match(css, /#stage \{ cursor: none; \}/);
+  // OS cursor hidden only while playing (drawn cursor visible then);
+  // paused hover must show the real cursor (v0.21.1 boss report).
+  assert.match(css, /body\.playing #stage:not\(\.ann-drag\):not\(\.pos-drag\):not\(\.focus-pick\) \{ cursor: none; \}/);
+  assert.doesNotMatch(css, /^#stageWrap, #stage \{ cursor: none/m);
   const app = fs.readFileSync(path.join(root, 'src/app.js'), 'utf8');
   assert.match(app, /setCursorMode\(recMode === 'native' \? 'native' : 'single'\)/);
   assert.match(app, /state\.sourceKind === 'imported' \? 'none'/);

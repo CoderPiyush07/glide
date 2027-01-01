@@ -378,7 +378,10 @@ main { grid-template-columns: minmax(0, 1fr) 70px 232px; }
 .num-grid label { display: flex; align-items: center; gap: 6px; font-size: 11px; color: rgba(255,255,255,.62); font-weight: 600; }
 .num-grid input { width: 58px; margin-left: auto; }
 .num-pair { display: inline-flex; align-items: center; gap: 4px; }
-#stageWrap, #stage { cursor: none; } /* preview: only Glide's drawn cursor, never OS + drawn double cursor; drag/focus states below override */
+#stageWrap, #stage { cursor: default; } /* paused/editing: OS cursor must stay visible on hover */
+/* playing only: hide OS cursor so it doesn't double Glide's drawn cursor.
+   Drag/focus-pick states keep their own cursor. */
+body.playing #stageWrap, body.playing #stage:not(.ann-drag):not(.pos-drag):not(.focus-pick) { cursor: none; }
 #stage.focus-pick { cursor: crosshair; }
 .zoom-row.off { opacity: .55; }
 .zoom-row .z-toggle { border: 0; background: rgba(255,255,255,.08); width: 26px; height: 22px; border-radius: 6px; cursor: pointer; color: rgba(255,255,255,.75); flex: none; display: inline-flex; align-items: center; justify-content: center; }
