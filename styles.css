@@ -67,10 +67,8 @@ p{margin:0}
 .sub{font-size:clamp(1.15rem,2.4vw,1.4rem);color:var(--muted);max-width:38rem}
 .hero-note{font-family:var(--mono);font-size:.85rem;color:var(--muted);margin-top:1.25rem}
 
-.before-after{margin:3.5rem 0 0}
-.ba-grid{display:grid;grid-template-columns:1fr 1fr;gap:1rem}
-.before-after figcaption{font-family:var(--mono);font-size:.8rem;color:var(--muted);
-  margin-top:1rem}
+.hero-demo{margin:3.5rem 0 0}
+.hero-demo img{width:100%;height:auto;display:block;border:1px solid var(--line);border-radius:14px;background:var(--panel)}
 
 .video-placeholder{position:relative;aspect-ratio:16/9;background:var(--panel);
   border:1px solid var(--line);border-radius:12px;display:flex;flex-direction:column;
@@ -179,7 +177,6 @@ footer nav a:hover{color:var(--text)}
       radial-gradient(ellipse 46% 54% at 42% 30%,transparent 0 42%,rgba(0,0,0,.3) 66%,#000 86%),
       radial-gradient(ellipse 92% 92% at 50% 38%,#000 58%,transparent 96%)}
   .features,.steps{grid-template-columns:1fr}
-  .ba-grid{grid-template-columns:1fr}
   .topbar{gap:1rem;flex-wrap:wrap}
   .topbar nav{order:3;width:100%;margin-left:0}
   .topbar .btn{margin-left:auto}
