@@ -97,7 +97,7 @@ test('project deserialize: caps, dangerous keys, cursor/name normalization', () 
   assert.equal(d.edit.tracks.length, 64);
   assert.equal(d.edit.note.length, 20000);
   assert.equal(d.edit.bgCustomImage.length, 12000000);
-  assert.equal(d.media.cursorMode, 'native');
+  assert.equal(d.media.cursorMode, 'native'); // demo kind: drawn cursor is the only cursor
   assert.ok(d.name.length <= 200);
 });
 

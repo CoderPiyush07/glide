@@ -11,7 +11,7 @@
 //
 // Media file fields are file names (relative to the project's media folder)
 // or null. durationMs/srcW/srcH are 0 when unknown. cursorMode defaults to
-// 'native'. hasCam/hasAudio default from camFile/audioFile presence.
+// 'single' (safe: never redraw over a baked-in cursor). hasCam/hasAudio default from camFile/audioFile presence.
 //
 // The edit blob is deep-cloned into JSON-safe data: Sets become arrays,
 // Maps become plain objects (keys stringified, so a Map of click-time ->
@@ -91,8 +91,14 @@
       durationMs: normalizeNonNegative(m.durationMs),
       srcW: normalizeNonNegative(m.srcW),
       srcH: normalizeNonNegative(m.srcH),
-      cursorMode: ['native', 'none', 'hidden', 'chromium'].indexOf(m.cursorMode) !== -1
-        ? m.cursorMode : 'native',
+      // 'single' = real cursor baked in, draw nothing extra. Legacy
+      // 'hidden'/'chromium' also mean baked-in. Unknown/missing must
+      // default to 'single', never 'native': defaulting to native
+      // redraws Glide's cursor over the baked one = double cursor.
+      cursorMode: m.cursorMode === 'native' ? 'native'
+        : m.cursorMode === 'none' ? 'none'
+        : m.cursorMode === 'single' || m.cursorMode === 'hidden' || m.cursorMode === 'chromium' ? 'single'
+        : kind === 'demo' ? 'native' : 'single',
       hasCam: typeof m.hasCam === 'boolean' ? m.hasCam : camFile !== null,
       hasAudio: typeof m.hasAudio === 'boolean' ? m.hasAudio : audioFile !== null
     };

@@ -4,8 +4,8 @@
 // cancel UI and the stall timeout; Cancel = worker.terminate().
 //
 // Protocol:
-//   in : { type:'run', id, lang:'en', wasmUrl, packUrl, vadUrl
-//          (file:// URLs of the cached .gz pack + VAD), audio:ArrayBuffer
+//   in : { type:'run', id, lang:'en', wasm/pack/vad:ArrayBuffer
+//          (gunzipped in main, transferred), audio:ArrayBuffer
 //          (Float32 mono 16k, transferred), durationMs }
 //   out: { type:'stage', id, stage:'loading'|'transcribing', pct, text }
 //        { type:'done', id, chunks:[{timestamp:[s,e],text}] } word-level
@@ -15,15 +15,9 @@
 
 function post(msg) { self.postMessage(msg); }
 
-async function gunzip(buf) {
-  const stream = new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'));
-  return new Uint8Array(await new Response(stream).arrayBuffer());
-}
-async function fetchGunzipped(url, what) {
-  const res = await fetch(url);
-  if (!res.ok) throw new Error(`could not read cached TinyASR ${what} (HTTP ${res.status}) — delete the pack in the Captions panel and Generate to download it again`);
-  return gunzip(await res.arrayBuffer());
-}
+// Pack/VAD/wasm arrive as transferred ArrayBuffers from main (gunzipped
+// there). No file fetch, no stream gunzip: both were fragile
+// in the Windows worker and surfaced as a generic engine TypeError.
 
 self.onmessage = async (ev) => {
   const job = ev.data || {};
@@ -34,12 +28,14 @@ self.onmessage = async (ev) => {
   try {
     post({ type: 'stage', id, stage: 'loading', pct: 78,
       text: `Loading TinyASR ${label} pack on CPU…` });
-    const wasmRes = await fetch(job.wasmUrl);
-    if (!wasmRes.ok) throw new Error(`could not load TinyASR engine (HTTP ${wasmRes.status})`);
-    const wasm = await wasmRes.arrayBuffer();
+    if (!job.wasm || !job.pack || !job.vad) throw new Error('TinyASR pack bytes missing — Retry Generate captions.');
+    const wasm = job.wasm;
     const x = (await WebAssembly.instantiate(wasm, {
       env: { now: () => performance.now() / 1000 },
     })).instance.exports;
+    for (const fn of ['tinyasr_alloc', 'tinyasr_load', 'tinyasr_file_new', 'tinyasr_file_push', 'tinyasr_file_next', 'tinyasr_file_finish']) {
+      if (typeof x[fn] !== 'function') throw new Error('TinyASR engine build is incomplete (missing ' + fn + ') — reinstall Glide.');
+    }
     const mem = () => new Uint8Array(x.memory.buffer);
     const str = (p) => {
       const m = mem(); let e = p;
@@ -51,10 +47,7 @@ self.onmessage = async (ev) => {
       mem().set(bytes, p);
       return [p, bytes.length];
     };
-    const [pack, vad] = await Promise.all([
-      fetchGunzipped(job.packUrl, label + ' pack'),
-      fetchGunzipped(job.vadUrl, 'voice detector'),
-    ]);
+    const pack = new Uint8Array(job.pack), vad = new Uint8Array(job.vad);
     const a = put(pack), v = put(vad), err = x.tinyasr_alloc(512);
     const model = x.tinyasr_load(a[0], a[1], v[0], v[1], err, 512);
     if (!model) throw new Error('TinyASR pack failed to load: ' + (str(err) || 'unknown error') +

@@ -37,3 +37,23 @@ test('annotation normalize keeps privacy keyframes, label', () => {
   assert.strictEqual(a.keyframes.length, 1);
   assert.strictEqual(Ann.label(a), 'Privacy: Email');
 });
+
+test('windows OCR JSON parse: BOM, warnings, utf16 NULs, garbage', () => {
+  const { parseOcrJson, PS_SCRIPT } = require('../src/windows-ocr');
+  assert.strictEqual(parseOcrJson('\ufeff{"width":10,"lines":[]}').width, 10);
+  assert.strictEqual(parseOcrJson('WARNING: host\n{"width":11,"lines":[]}\n').width, 11);
+  assert.strictEqual(parseOcrJson('{"width":12,"lines":[]}'.split('').join('\u0000')).width, 12);
+  assert.strictEqual(parseOcrJson('not json'), null);
+  assert.match(PS_SCRIPT, /WriteAllText\(\$OutPath/); // JSON to file, not stdout
+});
+
+test('captions: pack bytes via IPC buffers, no worker file fetch', () => {
+  const fs = require('fs');
+  const worker = fs.readFileSync('src/tinyasr-worker.js', 'utf8');
+  const app = fs.readFileSync('src/app.js', 'utf8');
+  const main = fs.readFileSync('src/main.js', 'utf8');
+  assert.doesNotMatch(worker, /fetch\(|DecompressionStream\(/);
+  assert.match(app, /tinyAsrPackBytes/);
+  assert.match(main, /glide:tinyasr-pack-bytes/);
+  assert.match(main, /gunzipSync/);
+});

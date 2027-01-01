@@ -48,6 +48,7 @@ contextBridge.exposeInMainWorld('glideAPI', {
   tinyAsrStatus: (lang) => ipcRenderer.invoke('glide:tinyasr-status', lang ? { lang } : null),
   tinyAsrDelete: (lang) => ipcRenderer.invoke('glide:tinyasr-delete', { lang }),
   tinyAsrCancel: (lang) => ipcRenderer.invoke('glide:tinyasr-cancel', { lang }),
+  tinyAsrPackBytes: (lang) => ipcRenderer.invoke('glide:tinyasr-pack-bytes', { lang }),
   exportsDir: () => ipcRenderer.invoke('glide:exports-dir'),
   onOpenProjectPath: (cb) => ipcRenderer.on('glide:open-project-path', (_e, p) => cb(p)),
   onModelProgress: (cb) => ipcRenderer.on('glide:model-progress', (_e, p) => cb(p)),

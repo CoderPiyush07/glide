@@ -56,7 +56,7 @@ test('round-trip: imported media with originalName, no cam/audio', () => {
     media: {
       kind: 'imported', file: 'source.mp4', camFile: null, audioFile: null, musicFile: null, voiceoverFile: null, voiceoverFiles: [],
       originalName: 'My Screen Recording (2).mp4', durationMs: 9000,
-      srcW: 1920, srcH: 1080, cursorMode: 'hidden', hasCam: false, hasAudio: false,
+      srcW: 1920, srcH: 1080, cursorMode: 'single', hasCam: false, hasAudio: false,
     },
     edit: { trimStart: 0, trimEnd: 9000 },
   };
@@ -171,7 +171,7 @@ test('deserializeProject: fills defaults for a minimal valid file', () => {
   );
   assert.equal(partial.media.kind, 'imported');
   assert.equal(partial.media.file, 'a.mp4');
-  assert.equal(partial.media.cursorMode, 'native');
+  assert.equal(partial.media.cursorMode, 'single'); // safe default, no double cursor
   assert.deepEqual(partial.edit, { trimStart: 10 });
 });
 
@@ -313,4 +313,11 @@ test('isDirty: live Set/Map snapshot matches its saved array/object form', () =>
   assert.equal(P.isDirty(live, savedForm), false);
   live.excludedClicks.add(9999);
   assert.equal(P.isDirty(live, savedForm), true);
+});
+
+test('cursorMode: single survives round-trip, recording default is single (no double cursor)', () => {
+  const rec = { name: 'R', media: { kind: 'recording', file: 'c.mp4', cursorMode: 'single' }, edit: {} };
+  assert.equal(P.deserializeProject(JSON.stringify(P.serializeProject(rec))).media.cursorMode, 'single');
+  assert.equal(P.serializeProject({ media: { kind: 'recording' } }).media.cursorMode, 'single');
+  assert.equal(P.serializeProject({ media: { kind: 'recording', cursorMode: 'chromium' } }).media.cursorMode, 'single');
 });

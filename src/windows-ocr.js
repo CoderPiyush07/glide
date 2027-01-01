@@ -9,7 +9,10 @@ const path = require('path');
 const { spawn } = require('child_process');
 
 const PS_SCRIPT = `
-param([string]$ImagePath)
+param([string]$ImagePath, [string]$OutPath)
+$ProgressPreference = 'SilentlyContinue'
+$WarningPreference = 'SilentlyContinue'
+try { [Console]::OutputEncoding = [System.Text.Encoding]::UTF8 } catch {}
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Runtime.WindowsRuntime
 [Windows.Storage.StorageFile, Windows.Storage, ContentType = WindowsRuntime] | Out-Null
@@ -42,7 +45,11 @@ foreach ($line in $result.Lines) {
   $maxY = ($words | ForEach-Object { $_.BoundingRect.Y + $_.BoundingRect.Height } | Measure-Object -Maximum).Maximum
   $lines += [pscustomobject]@{ text = $line.Text; x = $minX; y = $minY; w = ($maxX - $minX); h = ($maxY - $minY) }
 }
-[pscustomobject]@{ width = $bitmap.PixelWidth; height = $bitmap.PixelHeight; lines = $lines } | ConvertTo-Json -Depth 4 -Compress
+$json = [pscustomobject]@{ width = $bitmap.PixelWidth; height = $bitmap.PixelHeight; lines = @($lines) } | ConvertTo-Json -Depth 4 -Compress
+# Write JSON to a file, not stdout: PowerShell 5.1 stdout encoding /
+# host warnings can corrupt stdout and made JSON.parse fail with
+# 'unreadable output' on real Windows. UTF8 no BOM.
+[System.IO.File]::WriteAllText($OutPath, $json, (New-Object System.Text.UTF8Encoding $false))
 `;
 
 let seq = 0;
@@ -56,13 +63,14 @@ function ocrPngDataUrl(dataUrl) {
     const id = `${process.pid}-${Date.now()}-${++seq}`;
     const img = path.join(os.tmpdir(), `glide-privacy-${id}.png`);
     const script = path.join(os.tmpdir(), `glide-privacy-${id}.ps1`);
-    const cleanup = () => { try { fs.unlinkSync(img); } catch (_) {} try { fs.unlinkSync(script); } catch (_) {} };
+    const outFile = path.join(os.tmpdir(), `glide-privacy-${id}.json`);
+    const cleanup = () => { for (const f of [img, script, outFile]) { try { fs.unlinkSync(f); } catch (_) {} } };
     try {
       fs.writeFileSync(img, Buffer.from(m[1], 'base64'));
-      fs.writeFileSync(script, PS_SCRIPT);
+      fs.writeFileSync(script, '\ufeff' + PS_SCRIPT, 'utf8'); // BOM: PS 5.1 reads .ps1 as ANSI without it
     } catch (e) { cleanup(); return resolve({ ok: false, error: e.message }); }
     const child = spawn('powershell.exe',
-      ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', script, '-ImagePath', img],
+      ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', script, '-ImagePath', img, '-OutPath', outFile],
       { windowsHide: true });
     let out = '', err = '';
     const timer = setTimeout(() => { try { child.kill(); } catch (_) {} }, 30000);
@@ -70,14 +78,39 @@ function ocrPngDataUrl(dataUrl) {
     child.stderr.on('data', (d) => { err += d; });
     child.on('error', (e) => { clearTimeout(timer); cleanup(); resolve({ ok: false, error: e.message }); });
     child.on('close', (code) => {
-      clearTimeout(timer); cleanup();
-      if (code !== 0) return resolve({ ok: false, error: (err || out || 'Windows OCR failed').trim().slice(0, 400) });
-      try {
-        const parsed = JSON.parse(out.trim().split(/\r?\n/).pop());
+      clearTimeout(timer);
+      // Prefer the JSON file; fall back to extracting a JSON object
+      // from stdout (older script / partial writes). Strip BOM/NULs
+      // that PS 5.1 UTF-16 redirection can inject.
+      let raw = '';
+      try { raw = fs.readFileSync(outFile, 'utf8'); } catch (_) {}
+      if (!raw.trim()) raw = out;
+      const parsed = parseOcrJson(raw);
+      if (parsed) {
         const lines = Array.isArray(parsed.lines) ? parsed.lines : (parsed.lines ? [parsed.lines] : []);
-        resolve({ ok: true, width: parsed.width, height: parsed.height, lines });
-      } catch (e) { resolve({ ok: false, error: 'Windows OCR returned unreadable output.' }); }
+        cleanup();
+        return resolve({ ok: true, width: parsed.width, height: parsed.height, lines });
+      }
+      cleanup();
+      const detail = (err || raw || '').replace(/\u0000/g, '').trim().slice(0, 300);
+      resolve({ ok: false, error: 'Windows OCR failed' + (code ? ` (exit ${code})` : '') +
+        (detail ? ': ' + detail : ' — no output. Check English OCR is installed: Settings > Time & language > Language.') });
     });
   });
 }
-module.exports = { ocrPngDataUrl, PS_SCRIPT };
+function parseOcrJson(raw) {
+  const text = String(raw || '').replace(/^\ufeff/, '').replace(/\u0000/g, '').trim();
+  if (!text) return null;
+  try { return JSON.parse(text); } catch (_) {}
+  const start = text.indexOf('{'); const end = text.lastIndexOf('}');
+  if (start >= 0 && end > start) {
+    try { return JSON.parse(text.slice(start, end + 1)); } catch (_) {}
+  }
+  // Last JSON-looking line (host warnings before/after).
+  for (const line of text.split(/\r?\n/).reverse()) {
+    const t = line.trim();
+    if (t.startsWith('{') && t.endsWith('}')) { try { return JSON.parse(t); } catch (_) {} }
+  }
+  return null;
+}
+module.exports = { ocrPngDataUrl, PS_SCRIPT, parseOcrJson };

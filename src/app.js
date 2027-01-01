@@ -6727,7 +6727,18 @@ async function ensureTinyAsrPack(pack) {
   }
   return ensured;
 }
-function runTinyAsrJob({ pack, ensured, preparedAudio, durationMs, context }) {
+async function runTinyAsrJob({ pack, ensured, preparedAudio, durationMs, context }) {
+  // Pack/wasm bytes come from main over IPC (gunzipped there). The old
+  // worker fetch(file://...) + DecompressionStream path threw a generic
+  // engine TypeError on Windows; buffers transferred to the worker
+  // remove that whole failure class.
+  if (!window.glideAPI.tinyAsrPackBytes) throw new Error('TinyASR pack loader unavailable in this build.');
+  setCaptionStage('loading', 77, 'Loading TinyASR English pack on CPU…');
+  const bytes = await window.glideAPI.tinyAsrPackBytes(pack.lang)
+    .catch((e) => ({ ok: false, error: e.message }));
+  if (!bytes || !bytes.ok) throw new Error((bytes && bytes.error) || 'Could not read TinyASR pack.');
+  const toBuf = (u) => (u instanceof Uint8Array ? u.buffer.slice(u.byteOffset, u.byteOffset + u.byteLength) : u);
+  const packBuf = toBuf(bytes.pack), vadBuf = toBuf(bytes.vad), wasmBuf = toBuf(bytes.wasm);
   return new Promise((resolve, reject) => {
     let worker;
     try {
@@ -6746,18 +6757,14 @@ function runTinyAsrJob({ pack, ensured, preparedAudio, durationMs, context }) {
       else if (m.type === 'error') reject(new Error(m.message || 'TinyASR worker failed'));
     };
     worker.onerror = (e) => reject(new Error(`TinyASR worker error: ${e.message || 'unknown'}`));
-    const fileUrl = (path) => 'file:///' + String(path).replace(/\\/g, '/')
-      .split('/').map(encodeURIComponent).join('/');
     const audioCopy = preparedAudio.slice();
     worker.postMessage({
       type: 'run', id: jobId, lang: pack.lang,
-      wasmUrl: new URL('./vendor/tinyasr.wasm', location.href).href,
-      packUrl: fileUrl(ensured.packPath), vadUrl: fileUrl(ensured.vadPath),
+      wasm: wasmBuf, pack: packBuf, vad: vadBuf,
       audio: audioCopy.buffer, durationMs, context: context || '',
-    }, [audioCopy.buffer]);
+    }, [audioCopy.buffer, packBuf, vadBuf, wasmBuf]);
   });
 }
-
 async function generateCaptions(opts) {
   if (state.transcribing) return false;
   if (state.sourceKind === 'demo' && !state.voiceovers.length) {

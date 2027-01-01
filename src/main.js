@@ -12,6 +12,7 @@ const bugReport = require('./report');
 const updateCore = require('./update');
 const updateDownload = require('./update-download');
 const windowsOcr = require('./windows-ocr');
+const zlib = require('zlib');
 
 let win = null;
 let overlayWin = null;
@@ -1501,6 +1502,26 @@ app.whenReady().then(() => {
       if (active) active.controller.abort();
       return tinyAsrStore.deletePack(modelsBase(), lang);
     } catch (e) { return { ok: false, error: e.message }; }
+  });
+  // Captions pack bytes via IPC: worker fetch(file://...) +
+  // DecompressionStream proved fragile on Windows (generic engine
+  // TypeError). Main gunzips the allowlisted cached pack + reads the
+  // bundled wasm; renderer transfers buffers to the worker. No
+  // renderer-supplied paths.
+  handleMain('glide:tinyasr-pack-bytes', (_e, arg) => {
+    try {
+      const lang = arg && arg.lang;
+      if (!tinyAsrStore.validLang(lang)) return { ok: false, error: 'unknown TinyASR language' };
+      const status = tinyAsrStore.inspectPack(modelsBase(), lang);
+      if (!status.complete) return { ok: false, error: 'TinyASR pack is not fully downloaded — Generate to download it.' };
+      const pack = zlib.gunzipSync(fs.readFileSync(status.packPath));
+      const vad = zlib.gunzipSync(fs.readFileSync(status.vadPath));
+      const wasm = fs.readFileSync(path.join(__dirname, 'vendor', 'tinyasr.wasm'));
+      return { ok: true, pack: new Uint8Array(pack), vad: new Uint8Array(vad), wasm: new Uint8Array(wasm) };
+    } catch (e) {
+      return { ok: false, error: 'Could not read TinyASR pack: ' + e.message +
+        ' — delete the pack in the Captions panel and Generate to download it again.' };
+    }
   });
   handleMain('glide:tinyasr-cancel', (_e, arg) => {
     let cancelled = 0;
