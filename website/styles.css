@@ -224,9 +224,9 @@ footer nav a:hover{color:var(--text)}
 /* --- motion: animated dots + scroll reveal --- */
 body{animation:dotDrift 11s linear infinite}
 @keyframes dotDrift{from{background-position:0 0}to{background-position:96px 48px}}
-.hero::before{animation:worldPulse 9s ease-in-out infinite alternate}
+.hero::before{animation:mapWobble 7s ease-in-out infinite alternate;transform-origin:50% 40%}
 @keyframes worldPulse{from{opacity:.6}to{opacity:1}}
-.hero-demo::after{animation:worldPulse 7s ease-in-out infinite alternate}
+.hero-demo::after{animation:mapWobbleSmall 8s ease-in-out infinite alternate}
 .hero-demo::before{animation:glowPulse 6s ease-in-out infinite alternate}
 @keyframes glowPulse{from{opacity:.65}to{opacity:1}}
 .side-chip{animation:chipFloat 5s ease-in-out infinite alternate}
@@ -248,4 +248,15 @@ body{animation:dotDrift 11s linear infinite}
   body,.hero::before,.hero-demo::after,.hero-demo::before,.side-chip,.side-word,
   .js .hero .label,.js .hero h1,.js .hero .sub,.js .hero .hero-note,.js .hero-demo{animation:none}
   .js .reveal{opacity:1;transform:none;transition:none}
+}
+
+@keyframes mapWobble{
+  0%{opacity:.62;transform:translateX(-50%) translateY(-6px) rotate(-.45deg) scale(1);filter:brightness(.9)}
+  50%{opacity:1;filter:brightness(1.35)}
+  100%{opacity:.78;transform:translateX(-50%) translateY(9px) rotate(.45deg) scale(1.035);filter:brightness(1.05)}
+}
+@keyframes mapWobbleSmall{
+  0%{opacity:.38;transform:translateY(-5px) rotate(-.5deg) scale(1);filter:brightness(.9)}
+  50%{opacity:.62;filter:brightness(1.4)}
+  100%{opacity:.45;transform:translateY(7px) rotate(.5deg) scale(1.04);filter:brightness(1.05)}
 }
