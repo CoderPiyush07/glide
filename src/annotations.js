@@ -67,13 +67,6 @@
       blurStyle: BLUR_STYLES.indexOf(r.blurStyle) !== -1 ? r.blurStyle : (d.blurStyle || 'blur'),
       entry: ENTRIES.indexOf(r.entry) !== -1 ? r.entry : (d.entry || 'fade'),
       trackId: safeId(r.trackId, 'track-annotation'),
-      privacy: r.privacy === true,
-      privacyKind: ['email','api_key','token','phone','password','otp'].indexOf(r.privacyKind) !== -1 ? r.privacyKind : null,
-      keyframes: Array.isArray(r.keyframes) ? r.keyframes.slice(0, 20000).map(function (k) {
-        return { t: clamp(Math.round(num(k && k.t, start)), 0, dur),
-          x: clamp(num(k && k.x, d.x), 0, 1), y: clamp(num(k && k.y, d.y), 0, 1),
-          w: clamp(num(k && k.w, d.w), 0.01, 1), h: clamp(num(k && k.h, d.h), 0.01, 1) };
-      }).sort(function (a, b) { return a.t - b.t; }) : [],
     };
     if (a.x + a.w > 1) { a.w = Math.max(0.04, 1 - a.x); a.x = Math.min(a.x, 1 - a.w); }
     if (a.y + a.h > 1) { a.h = Math.max(0.03, 1 - a.y); a.y = Math.min(a.y, 1 - a.h); }
@@ -140,7 +133,6 @@
   }
   function label(a) {
     if (!a) return 'Annotation';
-    if (a.privacy) return 'Privacy: ' + ({email:'Email',api_key:'API key',token:'Token',phone:'Phone',password:'Password',otp:'OTP'}[a.privacyKind] || 'Blur');
     if (a.type === 'text') return (a.text || 'Text').slice(0, 22);
     if (a.type === 'arrow') return 'Arrow';
     return a.blurStyle === 'mosaic' ? 'Mosaic mask' : 'Blur mask';

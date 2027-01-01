@@ -27,6 +27,14 @@ under what license it is used, not a second copy of the lockfile.
   `src/icons.js` follow the Lucide icon set's style and geometry;
   Lucide is ISC-licensed. No icon font or emoji set is bundled.
 
+## Voice Cleanup model (downloaded at runtime, not in this repo)
+
+- **DeepFilterNet** (MIT OR Apache-2.0) — offline speech enhancement;
+  the official v0.5.6 Windows binary (model embedded) is downloaded by
+  the app on first use of Voice Cleanup from the Rikorose/DeepFilterNet
+  GitHub release, SHA-256 verified, and cached locally. It is not
+  redistributed in this repository or in the installer.
+
 ## Caption model (downloaded at runtime, not in this repo)
 
 - **TinyASR English pack** by **Telegram Messenger** (Apache License

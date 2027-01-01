@@ -11,7 +11,7 @@ const reportConfig = require('./report-config');
 const bugReport = require('./report');
 const updateCore = require('./update');
 const updateDownload = require('./update-download');
-const windowsOcr = require('./windows-ocr');
+const voiceCleanup = require('./voice-cleanup');
 const zlib = require('zlib');
 
 let win = null;
@@ -720,7 +720,7 @@ function createWindow() {
   const exportArg = process.argv.find((a) => a.startsWith('--export-test='));
   const query = {};
   if (pendingOpenPath) query.openProject = '1';
-  if (shotArg) { query.shot = '1'; if (process.argv.includes('--shot-zoom')) query.shotZoom = '1'; if (process.argv.includes('--shot-camera')) query.shotCamera = '1'; if (process.argv.includes('--shot-timeline')) query.shotTimeline = '1'; if (process.argv.includes('--shot-drop')) query.shotDrop = '1'; if (process.argv.includes('--shot-captions')) query.shotCaptions = '1'; if (process.argv.includes('--shot-settings')) query.shotSettings = '1'; if (process.argv.includes('--shot-help')) query.shotHelp = '1'; if (process.argv.includes('--shot-project')) query.shotProject = '1'; if (process.argv.includes('--shot-caption-audio')) query.shotCaptionAudio = '1'; if (process.argv.includes('--shot-caption-error')) query.shotCaptionError = '1'; if (process.argv.includes('--shot-record')) query.shotRecord = '1'; if (process.argv.includes('--shot-export-opts')) query.shotExportOpts = '1'; if (process.argv.includes('--shot-export-dialog')) query.shotExportDialog = '1'; if (process.argv.includes('--shot-model-download')) query.shotModelDownload = '1'; if (process.argv.includes('--shot-caption-loading')) query.shotCaptionLoading = '1'; if (process.argv.includes('--shot-report')) query.shotReport = '1'; }
+  if (shotArg) { query.shot = '1'; if (process.argv.includes('--shot-zoom')) query.shotZoom = '1'; if (process.argv.includes('--shot-camera')) query.shotCamera = '1'; if (process.argv.includes('--shot-timeline')) query.shotTimeline = '1'; if (process.argv.includes('--shot-drop')) query.shotDrop = '1'; if (process.argv.includes('--shot-captions')) query.shotCaptions = '1'; if (process.argv.includes('--shot-settings')) query.shotSettings = '1'; if (process.argv.includes('--shot-help')) query.shotHelp = '1'; if (process.argv.includes('--shot-project')) query.shotProject = '1'; if (process.argv.includes('--shot-caption-audio')) query.shotCaptionAudio = '1'; if (process.argv.includes('--shot-caption-error')) query.shotCaptionError = '1'; if (process.argv.includes('--shot-record')) query.shotRecord = '1'; if (process.argv.includes('--shot-export-opts')) query.shotExportOpts = '1'; if (process.argv.includes('--shot-export-dialog')) query.shotExportDialog = '1'; if (process.argv.includes('--shot-model-download')) query.shotModelDownload = '1'; if (process.argv.includes('--shot-caption-loading')) query.shotCaptionLoading = '1'; if (process.argv.includes('--shot-report')) query.shotReport = '1'; if (process.argv.includes('--shot-audio')) query.shotAudio = '1'; }
   if (exportArg) { query.exportTest = '1'; query.exportPath = exportTestPath;
     const q = process.argv.find((a) => a.startsWith('--export-quality='));
     const f = process.argv.find((a) => a.startsWith('--export-fps='));
@@ -1483,7 +1483,8 @@ app.whenReady().then(() => {
   // Renderer sends only 'en'; pack files, URLs and caps are allowlisted
   // in tinyasr-store.js / model-store.js.
   const tinyAsrDownloads = new Map(); // lang -> {controller, promise}
-  handleMain('glide:privacy-ocr', (_e, arg) => windowsOcr.ocrPngDataUrl(arg && arg.dataUrl));
+  handleMain('glide:voice-cleanup', (_e, arg) =>
+    voiceCleanup.cleanWav(modelsBase(), arg && arg.wav, arg && arg.strength));
   handleMain('glide:tinyasr-status', (_e, arg) => {
     try {
       const base = modelsBase();

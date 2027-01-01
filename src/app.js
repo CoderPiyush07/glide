@@ -7,7 +7,6 @@ const Caps = window.GlideCaptions;
 const PauseClock = window.GlidePause;
 const XOpts = window.GlideExportOptions;
 const Ann = window.GlideAnnotations;
-const Privacy = window.GlidePrivacy;
 const Presets = window.GlidePresets;
 const Aud = window.GlideAudioTracks;
 const ClipSegs = window.GlideClipSegments;
@@ -114,6 +113,7 @@ const state = {
   mediaExts: { clip: 'webm', cam: 'webm', audio: 'webm', music: 'mp3', voiceover: 'webm' },
   annotations: [], selectedAnnotation: null,
   music: null, voiceover: null, ducking: Aud.normalizeDucking(null),
+  voiceCleanup: { enabled: false, strength: 100 }, voiceCleanupClipApplied: false,
   voicePeaks: [], voiceRecording: false,
   presetStore: Presets.parseStore(localStorage.getItem('glideStylePresets')),
   // v0.13 timeline view (not in snapshots: view-only) + loop playback
@@ -162,7 +162,7 @@ function snapshotState() {
     voiceovers: state.voiceovers, selVoiceId: state.selectedVoiceover ? state.selectedVoiceover.id : null,
     clipSegments: state.clipSegments,
     selClipId: state.selectedClipSeg ? state.selectedClipSeg.id : null,
-    ducking: state.ducking,
+    ducking: state.ducking, voiceCleanup: state.voiceCleanup,
     selAnnId: state.selectedAnnotation ? state.selectedAnnotation.id : null,
     selCapIdx: state.selectedCaptionSeg ? state.captionSegments.indexOf(state.selectedCaptionSeg) : null,
     presetStore: state.presetStore, tracks: state.tracks,
@@ -352,6 +352,9 @@ function sanitizeSnapshot(raw, durationMs) {
     clipSegments,
     selClipId: safeId(raw.selClipId, null),
     ducking: Aud.normalizeDucking(sObj(raw, 'ducking')),
+    voiceCleanup: (() => { const v = sObj(raw, 'voiceCleanup') || {};
+      return { enabled: v.enabled === true,
+        strength: Math.round(sNum(v.strength, 100, 0, 100)) }; })(),
     selAnnId: safeId(raw.selAnnId, null),
     selCapIdx: Number.isInteger(raw.selCapIdx) && raw.selCapIdx >= 0
       && raw.selCapIdx < 10000 ? raw.selCapIdx : null,
@@ -408,7 +411,9 @@ function restoreSnapshot(snap, durationMs) {
   state.selectedClipSeg = state.clipSegments.find((x) => x.id === s.selClipId) || null;
   state.clipPlayIndex = ClipSegs.entryIndexAt(state.clipSegments, state.trimStart, state.trimEnd, state.time);
   state.ducking = Aud.normalizeDucking(s.ducking);
+  state.voiceCleanup = s.voiceCleanup || { enabled: false, strength: 100 };
   syncAudioTrackMedia();
+  if (state.voiceCleanup.enabled) applyVoiceCleanup();
   if (s.presetStore) { state.presetStore = Presets.normalizeStore(s.presetStore); persistPresetStore(); }
   state.excludedClicks = new Set(); state.zoomOverrides = new Map();
   state.selectedKind = s.selectedKind || null;
@@ -511,7 +516,7 @@ function applyDefaultSettings() {
     music: null, voiceover: null, voiceovers: [], selectedVoiceover: null, voiceMedia: {},
     clipSegments: ClipSegs.normalizeClipSegments(null, state.duration),
     selectedClipSeg: null, clipPlayIndex: 0,
-    ducking: Aud.normalizeDucking(null), voicePeaks: [],
+    ducking: Aud.normalizeDucking(null), voicePeaks: [], voiceCleanup: { enabled: false, strength: 100 }, voiceCleanupClipApplied: false,
     selectedCaptionSeg: null, missingMedia: { music: false, voiceover: false }, manualCaptionSuppressed: false,
     tracks: Tracks.defaultTracks(),
   });
@@ -1668,30 +1673,7 @@ function renderAnnotationBlocks() {
     (laneWrapFor(Tracks.blockTrackId(state.tracks, a, 'annotation'), 'annotationBlocks') || wrap).appendChild(b);
   }
 }
-function renderPrivacyList() {
-  const list = $('privacyList'); if (!list) return;
-  const items = state.annotations.filter((a) => a.privacy);
-  list.innerHTML = '';
-  if (!items.length) return;
-  items.slice().sort((x, y) => x.start - y.start).forEach((a) => {
-    const row = document.createElement('div');
-    row.className = 'ann-row' + (a.enabled ? '' : ' off');
-    row.innerHTML = `<div class="ann-row-main"><span class="ann-row-name"></span>
-      <span class="ann-row-meta"></span></div>
-      <button class="row-icon-btn" title="${a.enabled ? 'Disable' : 'Enable'} blur">${window.GlideIcons.svg(a.enabled ? 'eye' : 'eyeOff', 15)}</button>`;
-    row.querySelector('.ann-row-name').textContent = Ann.label(a);
-    row.querySelector('.ann-row-meta').textContent = `${fmtTime(a.start)}–${fmtTime(a.end)} · tracked blur`;
-    row.querySelector('.ann-row-main').addEventListener('click', () => selectAnnotation(a, true));
-    row.querySelector('.row-icon-btn').addEventListener('click', () => {
-      pushHistory(); a.enabled = !a.enabled;
-      renderAnnotationBlocks(); renderAnnList(); syncAnnEditor();
-      setStatus(`${Ann.label(a)} ${a.enabled ? 'enabled' : 'disabled — export will show it, careful'}.`);
-    });
-    list.appendChild(row);
-  });
-}
 function renderAnnList() {
-  renderPrivacyList();
   const list = $('annList');
   if (!list) return;
   list.innerHTML = '';
@@ -1803,7 +1785,7 @@ function drawAnnotations(t, W, H, geom) {
   const order = { blur: 0, arrow: 1, text: 2 };
   visible.sort((a, b) => order[a.type] - order[b.type]);
   for (const a of visible) {
-    const entry = a.privacy ? { alpha: 1, scale: 1 } : Ann.entryState(a, t);
+    const entry = Ann.entryState(a, t);
     ctx.save();
     ctx.globalAlpha = entry.alpha;
     const b = Ann.bounds(a);
@@ -1812,17 +1794,7 @@ function drawAnnotations(t, W, H, geom) {
       ctx.translate(cx, cy); ctx.scale(entry.scale, entry.scale); ctx.translate(-cx, -cy);
     }
     if (a.type === 'blur') {
-      let bx = a.x, by = a.y, bw = a.w, bh = a.h;
-      if (a.privacy && a.keyframes && a.keyframes.length) {
-        const kb = Privacy.boxAt(a.keyframes, t);
-        if (kb && geom) { // source-normalized -> stage via padding + zoom crop
-          bx = (geom.vx + ((kb.x - geom.crop.x) / geom.crop.w) * geom.vw) / W;
-          by = (geom.vy + ((kb.y - geom.crop.y) / geom.crop.h) * geom.vh) / H;
-          bw = (kb.w / geom.crop.w) * geom.vw / W;
-          bh = (kb.h / geom.crop.h) * geom.vh / H;
-        } else if (kb) { bx = kb.x; by = kb.y; bw = kb.w; bh = kb.h; }
-      }
-      const x = bx * W, y = by * H, w = Math.max(8, bw * W), h = Math.max(8, bh * H);
+      const x = a.x * W, y = a.y * H, w = Math.max(8, a.w * W), h = Math.max(8, a.h * H);
       const tw = Math.max(2, Math.round(w)), th = Math.max(2, Math.round(h));
       if (annTempCanvas.width !== tw) annTempCanvas.width = tw;
       if (annTempCanvas.height !== th) annTempCanvas.height = th;
@@ -2749,6 +2721,109 @@ function syncAudioTrackMedia() {
   if (!state.voiceovers.length) releaseElementSource(voiceEl);
   syncVoiceAlias();
 }
+
+// ---------- Voice Cleanup (DeepFilterNet, offline, full strength) ----------
+// Cleaned WAV blobs replace clip/voiceover element sources, so preview
+// and export (captureStream of the same elements) hear identical audio.
+// Music is never touched. Originals stay in mediaBlobs/voiceMedia.
+const voiceCleanupCache = new Map(); // key -> cleaned Blob
+let voiceCleanupBusy = false, voiceCleanupQueued = false;
+function voiceCleanupStatus(msg) {
+  if ($('voiceCleanupStatus')) $('voiceCleanupStatus').textContent = msg;
+}
+async function blobToWav48k(blob) {
+  const buf = await blob.arrayBuffer();
+  const actx = new (window.AudioContext || window.webkitAudioContext)();
+  let decoded;
+  try { decoded = await actx.decodeAudioData(buf.slice(0)); }
+  finally { actx.close().catch(() => {}); }
+  const len = Math.max(1, Math.round(decoded.duration * 48000));
+  const off = new OfflineAudioContext(1, len, 48000);
+  const src = off.createBufferSource(); src.buffer = decoded;
+  src.connect(off.destination); src.start();
+  const rendered = await off.startRendering();
+  const ch = rendered.getChannelData(0);
+  const out = new ArrayBuffer(44 + ch.length * 2);
+  const v = new DataView(out);
+  const wstr = (o, s) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
+  wstr(0, 'RIFF'); v.setUint32(4, 36 + ch.length * 2, true); wstr(8, 'WAVEfmt ');
+  v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, 48000, true); v.setUint32(28, 96000, true);
+  v.setUint16(32, 2, true); v.setUint16(34, 16, true); wstr(36, 'data');
+  v.setUint32(40, ch.length * 2, true);
+  for (let i = 0; i < ch.length; i++) {
+    const s = Math.max(-1, Math.min(1, ch[i]));
+    v.setInt16(44 + i * 2, s < 0 ? s * 0x8000 : s * 0x7fff, true);
+  }
+  return new Uint8Array(out);
+}
+async function cleanedBlobFor(key, blob, strength) {
+  const ck = key + '@' + strength;
+  if (voiceCleanupCache.has(ck)) return voiceCleanupCache.get(ck);
+  const wav = await blobToWav48k(blob);
+  const res = await window.glideAPI.voiceCleanup(wav, strength);
+  if (!res || !res.ok) throw new Error((res && res.error) || 'Voice Cleanup failed');
+  const cleaned = new Blob([res.wav], { type: 'audio/wav' });
+  if (voiceCleanupCache.size > 24) voiceCleanupCache.clear();
+  voiceCleanupCache.set(ck, cleaned);
+  return cleaned;
+}
+async function sourceBlob(blob, path) {
+  if (blob) return blob;
+  if (path) { const r = await fetch(fileUrl(path)); if (r.ok) return r.blob(); }
+  return null;
+}
+function restoreOriginalAudio() {
+  state.voiceCleanupClipApplied = false;
+  if (state.hasAudio && state.audioBlob) setElementSource(audioEl, state.audioBlob);
+  else if (state.hasAudio && state.mediaPaths.audio) setElementSource(audioEl, fileUrl(state.mediaPaths.audio));
+  else releaseElementSource(audioEl);
+  syncAudioTrackMedia();
+  applyVolume();
+}
+async function applyVoiceCleanup() {
+  if (!state.voiceCleanup.enabled) { restoreOriginalAudio(); return true; }
+  if (!window.glideAPI || !window.glideAPI.voiceCleanup) {
+    voiceCleanupStatus('Voice Cleanup needs the Glide desktop app on Windows.');
+    return false;
+  }
+  if (voiceCleanupBusy) { voiceCleanupQueued = true; return false; }
+  voiceCleanupBusy = true;
+  const strength = state.voiceCleanup.strength;
+  try {
+    voiceCleanupStatus('Cleaning voice offline with DeepFilterNet… first use downloads the ~27 MB pack once.');
+    let cleanedCount = 0;
+    const clipBlob = await sourceBlob(state.audioBlob || state.mediaBlobs.audio || state.mediaBlobs.clip,
+      state.mediaPaths.audio || state.mediaPaths.clip);
+    if (clipBlob && state.mode === 'recorded') {
+      try {
+        const cleaned = await cleanedBlobFor('clip:' + clipBlob.size, clipBlob, strength);
+        setElementSource(audioEl, cleaned);
+        state.voiceCleanupClipApplied = true; cleanedCount++;
+      } catch (e) { if (!state.voiceovers.length) throw e; }
+    }
+    for (const seg of state.voiceovers) {
+      const m = voiceMediaFor(seg);
+      const blob = await sourceBlob(m.blob || audioBlobCache.get(seg.id), m.path);
+      if (!blob) continue;
+      const cleaned = await cleanedBlobFor('voice:' + seg.id + ':' + blob.size, blob, strength);
+      setElementSource(voiceElFor(seg), cleaned); cleanedCount++;
+    }
+    applyVolume(); seekAudioTracks();
+    voiceCleanupStatus(cleanedCount
+      ? `Voice Cleanup on (${strength}%) — background noise removed in preview and export. Music untouched.`
+      : 'Voice Cleanup on — record or import audio and it will be cleaned automatically.');
+    return true;
+  } catch (e) {
+    voiceCleanupStatus(e.message + ' Original audio kept.');
+    setStatus(e.message);
+    return false;
+  } finally {
+    voiceCleanupBusy = false;
+    if (voiceCleanupQueued) { voiceCleanupQueued = false; applyVoiceCleanup(); }
+  }
+}
+
 function currentSpeechRegions() {
   const fromCaps = Aud.speechRegions(state.captionOffsetMs ? state.captionSegments.map((x) => ({ ...x, start: x.start + state.captionOffsetMs, end: x.end + state.captionOffsetMs })) : state.captionSegments, state.voiceovers);
   if (fromCaps.length) return fromCaps;
@@ -2860,6 +2935,7 @@ async function setVoiceoverFromBlob(blob, startMs, name) {
   syncAudioTrackMedia();
   renderAudioBlocks(); syncAudioPanel(); updateTimelineActions(); seekAudioTracks();
   afterVoiceoverCaptionChange('voiceover recorded');
+  if (state.voiceCleanup.enabled) applyVoiceCleanup();
   return added;
 }
 function duplicateVoiceoverSegment(track) {
@@ -3145,6 +3221,9 @@ function syncAudioPanel() {
   if ($('clipVolumeSlider')) $('clipVolumeSlider').value = state.volume;
   if ($('clipVolumeVal')) $('clipVolumeVal').textContent = Math.round(state.volume * 100) + '%';
   if ($('clipMuteOn')) $('clipMuteOn').checked = !!state.muted;
+  if ($('voiceCleanupOn')) $('voiceCleanupOn').checked = !!state.voiceCleanup.enabled;
+  if ($('voiceCleanupStrength')) $('voiceCleanupStrength').value = state.voiceCleanup.strength;
+  if ($('voiceCleanupVal')) $('voiceCleanupVal').textContent = state.voiceCleanup.strength + '%';
   paintAllRanges();
 }
 // Voiceover recording: countdown, video plays from playhead, mic recorded
@@ -3272,6 +3351,18 @@ function wireAudioPanel() {
   });
   bind('clipVolumeSlider', (e) => { state.volume = parseFloat(e.target.value); applyVolume(); syncAudioPanel(); });
   bindChange('clipMuteOn', (e) => setClipMuted(e.target.checked, true));
+  bindChange('voiceCleanupOn', (e) => {
+    pushHistory(); state.voiceCleanup.enabled = e.target.checked;
+    if (!e.target.checked) voiceCleanupStatus('Off. Turn on to remove fan, hum and room noise offline.');
+    applyVoiceCleanup(); syncAudioPanel();
+  });
+  let vcTimer = null;
+  bind('voiceCleanupStrength', (e) => {
+    state.voiceCleanup.strength = Math.round(parseFloat(e.target.value));
+    if ($('voiceCleanupVal')) $('voiceCleanupVal').textContent = state.voiceCleanup.strength + '%';
+    clearTimeout(vcTimer);
+    if (state.voiceCleanup.enabled) vcTimer = setTimeout(() => applyVoiceCleanup(), 600);
+  });
   if ($('voiceMicSelect')) $('voiceMicSelect').addEventListener('change', (e) => {
     localStorage.setItem('glideMicId', e.target.value || '');
     if ($('micSelect')) $('micSelect').value = e.target.value || '';
@@ -3596,7 +3687,7 @@ function loop(now) {
     }
   }
   if (state.exporting && state.mode === 'recorded') state.time = srcVideo.currentTime * 1000;
-  if (state.playing && state.hasAudio && Math.abs(audioEl.currentTime - srcVideo.currentTime) > 0.3) audioEl.currentTime = srcVideo.currentTime;
+  if (state.playing && (state.hasAudio || state.voiceCleanupClipApplied) && Math.abs(audioEl.currentTime - srcVideo.currentTime) > 0.3) audioEl.currentTime = srcVideo.currentTime;
   // v0.15.3: audio graph + click sounds only need per-frame work while
   // playing; paused volume/mute edits call updateAudioTrackPlayback()
   // explicitly from their handlers.
@@ -3666,7 +3757,7 @@ function play() {
     srcVideo.playbackRate = sp0; camVideo.playbackRate = sp0;
     audioEl.playbackRate = sp0; audioEl.preservesPitch = true; srcVideo.preservesPitch = true;
     srcVideo.play().catch(() => {}); if (state.hasCam) camVideo.play().catch(() => {});
-    if (state.hasAudio) { audioEl.currentTime = srcVideo.currentTime; audioEl.play().catch(() => {}); }
+    if (state.hasAudio || state.voiceCleanupClipApplied) { audioEl.currentTime = srcVideo.currentTime; audioEl.play().catch(() => {}); }
   }
   seekAudioTracks();
 }
@@ -3686,7 +3777,7 @@ function seek(ms, entryIndex) {
   if (state.mode === 'recorded') {
     srcVideo.currentTime = state.time / 1000;
     if (state.hasCam) camVideo.currentTime = state.time / 1000;
-    if (state.hasAudio) audioEl.currentTime = state.time / 1000;
+    if (state.hasAudio || state.voiceCleanupClipApplied) audioEl.currentTime = state.time / 1000;
   }
   seekAudioTracks();
 }
@@ -4023,7 +4114,7 @@ $('cursorSize').addEventListener('input', (e) => {
 });
 function applyVolume() {
   const v = state.voiceRecording ? 0 : (state.muted ? 0 : state.volume);
-  srcVideo.volume = v; audioEl.volume = v;
+  srcVideo.volume = state.voiceCleanupClipApplied ? 0 : v; audioEl.volume = v;
   if ($('volumeVal')) $('volumeVal').textContent = Math.round(state.volume * 100) + '%';
   if ($('volumeSlider') && document.activeElement !== $('volumeSlider')) $('volumeSlider').value = state.volume;
   if ($('muteOn')) $('muteOn').checked = !!state.muted;
@@ -4319,77 +4410,6 @@ $('addCamSegBtn').addEventListener('click', () => {
   setStatus(`Camera segment added ${fmtTime(seg.start)} to ${fmtTime(seg.end)} — drag on the camera track, toggle in the list.`);
 });
 
-
-// ---------- Privacy Shield scan (offline Windows OCR, 0.1s frames) ----------
-let privacyCancel = false;
-function privacySeekVideo(ms) {
-  return new Promise((resolve) => {
-    if (state.mode === 'demo') return resolve();
-    const done = () => { srcVideo.removeEventListener('seeked', done); resolve(); };
-    srcVideo.addEventListener('seeked', done);
-    try { srcVideo.currentTime = ms / 1000; } catch (_) { done(); }
-    setTimeout(done, 1200);
-  });
-}
-async function runPrivacyScan() {
-  if (state.exporting) { setStatus('Wait for the export to finish before scanning.'); return; }
-  if (!window.glideAPI || !window.glideAPI.privacyOcr) { setStatus('Privacy Shield needs the Glide desktop app on Windows.'); return; }
-  privacyCancel = false;
-  const btn = $('privacyScanBtn'), cancelBtn = $('privacyCancelBtn'), status = $('privacyStatus');
-  btn.disabled = true; cancelBtn.classList.remove('hidden');
-  const wasPlaying = state.playing; if (wasPlaying) pause();
-  const restoreT = state.time;
-  const cap = document.createElement('canvas');
-  const samples = [];
-  try {
-    const total = Math.max(1, Math.floor(state.duration / 100));
-    for (let i = 0; i <= total; i++) {
-      if (privacyCancel) { status.textContent = 'Scan cancelled — no masks changed.'; return; }
-      const t = Math.min(state.duration - 1, i * 100);
-      status.textContent = `Scanning ${fmtTime(t)} / ${fmtTime(state.duration)} (${Math.round(i / total * 100)}%) — offline OCR…`;
-      await privacySeekVideo(t);
-      const sw = state.mode === 'demo' ? demoCanvas.width : (srcVideo.videoWidth || state.srcW);
-      const sh = state.mode === 'demo' ? demoCanvas.height : (srcVideo.videoHeight || state.srcH);
-      const scale = Math.min(1, 1600 / Math.max(1, sw));
-      cap.width = Math.max(2, Math.round(sw * scale)); cap.height = Math.max(2, Math.round(sh * scale));
-      const cctx = cap.getContext('2d');
-      if (state.mode === 'demo') { Demo.draw(demoCtx, demoCanvas.width, demoCanvas.height, t); cctx.drawImage(demoCanvas, 0, 0, cap.width, cap.height); }
-      else cctx.drawImage(srcVideo, 0, 0, cap.width, cap.height);
-      const res = await window.glideAPI.privacyOcr(cap.toDataURL('image/png'));
-      if (!res || !res.ok) throw new Error((res && res.error) || 'OCR failed');
-      const lines = (res.lines || []).map((l) => ({
-        text: l.text, x: l.x / res.width, y: l.y / res.height,
-        w: l.w / res.width, h: l.h / res.height }));
-      samples.push({ t, dets: Privacy.detect(lines) });
-    }
-    const tracks = Privacy.buildTracks(samples, state.duration);
-    pushHistory();
-    state.annotations = state.annotations.filter((a) => !a.privacy);
-    tracks.forEach((tr, i) => {
-      const k0 = tr.keyframes[0];
-      state.annotations.push(Ann.normalize({
-        id: 'privacy-' + Date.now().toString(36) + '-' + i, type: 'blur',
-        start: tr.start, end: tr.end, enabled: true,
-        x: k0.x, y: k0.y, w: k0.w, h: k0.h, x2: k0.x + k0.w, y2: k0.y + k0.h,
-        blur: 28, blurStyle: 'mosaic', shape: 'rect', entry: 'none',
-        privacy: true, privacyKind: tr.kind, keyframes: tr.keyframes,
-      }, state.duration));
-    });
-    renderAnnotationBlocks(); renderAnnList(); syncAnnEditor(); updateTimelineActions();
-    status.textContent = tracks.length
-      ? `Found ${tracks.length} sensitive item${tracks.length === 1 ? '' : 's'} — review each toggle below before export.`
-      : 'No sensitive items found. Still eyeball the recording before export.';
-    setStatus(status.textContent);
-  } catch (e) {
-    status.textContent = 'Privacy Shield scan failed: ' + e.message;
-    setStatus(status.textContent);
-  } finally {
-    btn.disabled = false; cancelBtn.classList.add('hidden');
-    seek(restoreT);
-  }
-}
-$('privacyScanBtn').addEventListener('click', runPrivacyScan);
-$('privacyCancelBtn').addEventListener('click', () => { privacyCancel = true; });
 
 // v0.10 annotate + styles panel wiring
 $('addAnnText').addEventListener('click', () => addAnnotation('text'));
@@ -5573,6 +5593,7 @@ function finishCommon(track, elapsed, modeNote) {
   renderCaptionSegList(); renderAnnotationBlocks(); renderAnnList(); syncAnnEditor();
   renderAudioBlocks(); syncAudioPanel();
   captureDefaults();
+  if (state.voiceCleanup.enabled) applyVoiceCleanup();
   seek(0);
   const cursorNote = modeNote || (state.cursorMode === 'native'
     ? 'Mode: native capture · smoothed cursor drawn by Glide'
@@ -5599,6 +5620,7 @@ function dwellClicks(samples) {
 
 // ---------- export ----------
 async function exportVideo(opts) {
+  if (state.voiceCleanup.enabled) await applyVoiceCleanup();
   const test = opts && opts.test;
   if (state.exporting) return null;
   if (typeof recorder !== 'undefined' && recorder && recorder.state === 'recording') {
@@ -5658,10 +5680,10 @@ async function exportVideo(opts) {
       // exported ducking matches what was heard. Speed segments apply to
       // every element's playbackRate, keeping tracks aligned to source time.
       const tracks = [];
-      if (state.mode === 'recorded' && srcVideo.captureStream) {
+      if (state.mode === 'recorded' && srcVideo.captureStream && !state.voiceCleanupClipApplied) {
         srcVideo.captureStream().getAudioTracks().forEach((t) => tracks.push(t));
       }
-      if (state.hasAudio && audioEl.captureStream) {
+      if ((state.hasAudio || state.voiceCleanupClipApplied) && audioEl.captureStream) {
         audioEl.captureStream().getAudioTracks().forEach((t) => tracks.push(t));
       }
       const musicTracks = (state.music && musicEl.captureStream)
@@ -5837,7 +5859,7 @@ async function exportVideo(opts) {
         if (state.mode === 'recorded') {
           srcVideo.play().catch(() => {});
           if (state.hasCam) camVideo.play().catch(() => {});
-          if (state.hasAudio) audioEl.play().catch(() => {});
+          if (state.hasAudio || state.voiceCleanupClipApplied) audioEl.play().catch(() => {});
         }
         setTimeout(tick, gif ? 30 : 16);
       }
@@ -7507,6 +7529,7 @@ if (params.get('shot')) {
       { id: 1, start: 4800, end: 7600, text: 'music khud duck ho jayega' },
     ];
     state.selectedKind = 'music';
+    state.voiceCleanup = { enabled: true, strength: 100 };
     seek(3400);
     document.querySelector('[data-rail="audio"]').click();
     renderAudioBlocks(); syncAudioPanel();

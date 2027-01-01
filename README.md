@@ -37,6 +37,7 @@ Glide is not a 1:1 clone of anything. It covers the core recording-and-polish fl
 - Native capture records **without the real cursor** and logs your clicks, so Glide redraws one smoothed cursor — never two.
 - Auto-zoom springs into every click and back out. Every zoom is an editable timeline block: drag, resize, retime, delete.
 - **English captions** with TinyASR running fully on your PC (CPU), word-level timing, styled and draggable. First use downloads the ~35 MB English pack; after that it's offline.
+- **Voice Cleanup** — DeepFilterNet AI removes fan, hum and room noise from clip + voiceover audio, fully offline at full strength (strength slider included). First use downloads the ~27 MB pack once; music is untouched.
 - **Voiceover in pieces** — record multiple segments over the playing video, captions regenerate from your voice, and background music ducks under you automatically.
 - A real timeline: split, duplicate and delete clip segments; zoom, speed, camera, annotation, music and voiceover blocks; add your own tracks.
 - Annotations — text, arrows, and blur/mosaic masks for hiding private stuff on screen.
@@ -112,7 +113,7 @@ Honest version: Screen Studio is the polished original, OpenScreen is the mature
 
 ## Privacy
 
-Offline by default. Recording, editing, captions and export never upload anything — no account, no telemetry, no watermark. The only downloads are the TinyASR English caption pack on first use (cached on your PC) and the update check/installer from this repo's GitHub Releases. No usage data is sent with either.
+Offline by default. Recording, editing, captions and export never upload anything — no account, no telemetry, no watermark. The only downloads are the TinyASR English caption pack and the DeepFilterNet Voice Cleanup pack on first use (both cached on your PC) and the update check/installer from this repo's GitHub Releases. No usage data is sent with either.
 
 ## Contributing
 
