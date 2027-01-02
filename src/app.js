@@ -15,6 +15,13 @@ const Perf = window.GlidePerf;
 const Report = window.GlideReport;
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
+// Linux spike (step 1): recording is stubbed until PipeWire portal
+// capture lands; editor/import/captions/export work. See
+// docs/linux-spike.md. Windows paths below are untouched.
+const GLIDE_PLATFORM = (window.glideAPI && window.glideAPI.platform) || 'win32';
+const RECORDING_STUB_MESSAGE =
+  'Recording on Linux is not wired up yet — this Linux build is an editor spike. ' +
+  'Import a video, edit, caption and export work now; screen capture arrives with the PipeWire portal step.';
 
 // 23 wallpaper gradients for the Frame panel grid (first = reference purple).
 const BGS = [
@@ -2784,7 +2791,9 @@ function restoreOriginalAudio() {
 async function applyVoiceCleanup() {
   if (!state.voiceCleanup.enabled) { restoreOriginalAudio(); return true; }
   if (!window.glideAPI || !window.glideAPI.voiceCleanup) {
-    voiceCleanupStatus('Voice Cleanup needs the Glide desktop app on Windows.');
+    voiceCleanupStatus(GLIDE_PLATFORM === 'linux'
+      ? 'Voice Cleanup is Windows-only for now — the Linux DeepFilterNet binary is not wired up yet.'
+      : 'Voice Cleanup needs the Glide desktop app on Windows.');
     return false;
   }
   if (voiceCleanupBusy) { voiceCleanupQueued = true; return false; }
@@ -5140,6 +5149,16 @@ let pendingAudioSources = []; // actual mic/system tracks captured, for captions
 let camWarning = null; // optional-webcam failure note, surfaced after recording
 
 async function openRecordSheet() {
+  if (GLIDE_PLATFORM === 'linux') {
+    $('recordSheet').classList.remove('hidden');
+    const sub = document.querySelector('#recordSheet .sheet-sub');
+    if (sub) sub.textContent = RECORDING_STUB_MESSAGE;
+    $('sourceGrid').innerHTML = '';
+    $('recordStart').disabled = true;
+    $('recordNote').textContent = '';
+    setStatus(RECORDING_STUB_MESSAGE);
+    return;
+  }
   $('recordSheet').classList.remove('hidden');
   refreshMicDevices().then(() => startMicMeter());
   refreshCameraDevices();
@@ -5189,6 +5208,7 @@ function pickMime(candidates) {
 }
 
 async function startRecording() {
+  if (GLIDE_PLATFORM === 'linux') { setStatus(RECORDING_STUB_MESSAGE); return; }
   if (!selectedSource) return;
   if (state.exporting) { setStatus('Wait for the export to finish before recording.'); return; }
   $('recordSheet').classList.add('hidden');
@@ -7584,7 +7604,10 @@ if (params.get('shot')) {
   if (params.get('shotHelp')) openHelp();
   if (params.get('shotReport')) openReport();
   if (params.get('shotProject')) $('projectMenu').classList.remove('hidden');
-  if (params.get('shotRecord')) { $('recordSheet').classList.remove('hidden'); refreshMicDevices(); }
+  if (params.get('shotRecord')) {
+    if (GLIDE_PLATFORM === 'linux') openRecordSheet();
+    else { $('recordSheet').classList.remove('hidden'); refreshMicDevices(); }
+  }
   if (params.get('shotExportOpts')) document.querySelector('[data-rail="settings"]').click();
   if (params.get('shotExportDialog')) openExportDialog();
   if (params.get('shotTimeline')) {

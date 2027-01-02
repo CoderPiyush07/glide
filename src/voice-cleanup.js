@@ -119,7 +119,7 @@ async function cleanWav(modelsBase, wavBuffer, strength, deps) {
   let exe = null;
   if (!run) {
     if (process.platform !== 'win32') {
-      return { ok: false, error: 'Voice Cleanup needs the Glide Windows app.' };
+      return { ok: false, error: 'Voice Cleanup is Windows-only for now — the Linux DeepFilterNet binary is not wired up yet.' };
     }
     try { exe = await ensureExe(modelsBase); }
     catch (e) { return { ok: false, error: 'Voice Cleanup pack download failed: ' + e.message }; }

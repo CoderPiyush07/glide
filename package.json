@@ -9,7 +9,8 @@
     "package:win": "bash installer/package-win.sh",
     "bench": "node bench/benchmark.js",
     "test:interactions": "electron --no-sandbox test/interaction-harness.js",
-    "dist:win": "bash installer/build-installer.sh"
+    "dist:win": "bash installer/build-installer.sh",
+    "package:linux": "bash installer/package-linux.sh"
   },
   "devDependencies": {
     "@electron/packager": "^20.3.1",
@@ -54,6 +55,43 @@
       "uninstallerIcon": "logo/glide.ico",
       "deleteAppDataOnUninstall": false,
       "runAfterFinish": true
+    },
+    "asar": false,
+    "files": [
+      "src/**/*",
+      "!node_modules/koffi/**",
+      "!node_modules/@koromix/**",
+      "!privacy-shield-test/**",
+      "!voice-cleanup-test/**",
+      "!readme-redo-preview/**",
+      "!native/**",
+      "!website/**",
+      "!website-*/**",
+      "!clips-*/**",
+      "!tinyasr-prototype/**",
+      "!logo-options/**",
+      "!installer/**",
+      "!docs/**",
+      "!bench/**",
+      "!test/**",
+      "!dist/**",
+      "!release/**",
+      "!screenshot*.png",
+      "!demo-*.mp4",
+      "!demo-*.jpg",
+      "!glide-demo-cover.jpg"
+    ],
+    "linux": {
+      "target": [
+        "AppImage"
+      ],
+      "category": "AudioVideo",
+      "icon": "logo/glide-icon-512.png",
+      "synopsis": "Polished screen recordings with auto-zoom and a smoothed cursor",
+      "description": "Glide is a free, open-source Screen Studio-style recorder/editor. Linux spike build: editor, import, captions and export work; screen recording arrives with the PipeWire portal step.",
+      "artifactName": "Glide-${version}-linux-x64.AppImage",
+      "syncDesktopName": true
     }
-  }
+  },
+  "desktopName": "app.glide.desktop"
 }

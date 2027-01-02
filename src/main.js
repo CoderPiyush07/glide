@@ -12,6 +12,8 @@ const bugReport = require('./report');
 const updateCore = require('./update');
 const updateDownload = require('./update-download');
 const voiceCleanup = require('./voice-cleanup');
+const platformCore = require('./platform');
+const caps = platformCore.capabilities(process.platform);
 const zlib = require('zlib');
 
 let win = null;
@@ -330,6 +332,14 @@ async function fetchLatestRelease() {
 // manual=false is the launch check: failures stay silent (no banner, no
 // dialog) but the exact stage + message land in Settings via state.
 function checkForUpdates(manual) {
+  if (caps.autoUpdate !== 'installer') {
+    // Linux spike: releases ship a Windows installer asset only, so an
+    // update check would point Linux users at a .exe. Say so plainly.
+    return Promise.resolve(setUpdateState({ status: 'error', stage: 'check',
+      error: platformCore.UPDATE_MANUAL_MESSAGE, progress: null,
+      currentVersion: app.getVersion(), installKind: detectInstallKind(),
+      checkedAt: Date.now() }));
+  }
   if (updateInstallPromise) return Promise.resolve(publicUpdateState());
   if (updateCheckPromise) return updateCheckPromise;
   updateCheckPromise = (async () => {
@@ -528,7 +538,12 @@ const WDA_EXCLUDEFROMCAPTURE = 0x11;
 function applyCaptureExclusion(bw, on, label) {
   if (!bw || bw.isDestroyed()) return { protected: false, affinity: null, error: 'window gone' };
   try { bw.setContentProtection(!!on); } catch (_) {}
-  if (process.platform !== 'win32') return { protected: !!on, affinity: null, error: null };
+  if (process.platform !== 'win32') {
+    // Honest stub: setContentProtection is a no-op for capture
+    // exclusion on Linux today; never claim the overlay is hidden.
+    return { protected: false, affinity: null,
+      error: on ? 'capture exclusion is Windows-only for now' : null };
+  }
   if (!setWindowDisplayAffinity) return { protected: false, affinity: null, error: 'koffi/user32 unavailable' };
   try {
     const handle = bw.getNativeWindowHandle();
@@ -814,6 +829,7 @@ app.whenReady().then(() => {
   }, { useSystemPicker: false });
 
   handleMain('glide:sources', async () => {
+    if (caps.recording === 'stubbed') return []; // Linux spike: step 2 portal capture
     const sources = await desktopCapturer.getSources({
       types: ['screen', 'window'],
       thumbnailSize: { width: 400, height: 250 },

@@ -1,0 +1,42 @@
+name: Linux spike (AppImage)
+# Step 1 spike only: build + smoke-test the Linux AppImage.
+# No release is created; the AppImage is a workflow artifact.
+on:
+  push:
+    branches: [linux-spike]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  linux-appimage:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: Unit tests
+        run: npm test
+      - name: Windows packaging script still parses
+        run: bash -n installer/package-win.sh && bash -n installer/package-linux.sh
+      - name: Build AppImage (includes payload leak guard)
+        run: npm run package:linux
+      - name: Headless launch smoke (Xvfb screenshot)
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq xvfb
+          APPIMAGE=$(ls release/Glide-*-linux-x64.AppImage)
+          timeout 90 xvfb-run -a "$APPIMAGE" --appimage-extract-and-run \
+            --no-sandbox --screenshot="$GITHUB_WORKSPACE/linux-smoke.png"
+          test -s linux-smoke.png
+          ls -la linux-smoke.png "$APPIMAGE"
+      - name: Upload AppImage + smoke screenshot
+        uses: actions/upload-artifact@v4
+        with:
+          name: glide-linux-spike
+          path: |
+            release/Glide-*-linux-x64.AppImage
+            linux-smoke.png
+          if-no-files-found: error
