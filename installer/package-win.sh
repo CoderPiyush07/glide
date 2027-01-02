@@ -41,6 +41,7 @@ fi
   --ignore="^/logo-options" --ignore="^/logo/" \
   --ignore="^/installer" --ignore="^/release" --ignore="^/docs" \
   --ignore="^/tinyasr-prototype" --ignore="^/website" --ignore="^/website-" --ignore="^/clips-" --ignore="demo-preview.*\.(mp4|jpg)$" --ignore="glide-demo-cover\.jpg$" \
+  --ignore="^/privacy-shield-test" --ignore="^/voice-cleanup-test" --ignore="^/readme-redo-preview" \
   --ignore="^/\.gitignore$" \
   --ignore="^/node_modules/@koromix/koffi-(linux|darwin|freebsd|openbsd|android)" \
   --ignore="^/node_modules/koffi/doc"
@@ -72,5 +73,11 @@ done
 if find "$APP/resources/app/node_modules/@koromix" -maxdepth 1 -name 'koffi-linux*' | grep -q .; then
   echo "Linux koffi binary leaked into Windows package" >&2; exit 1
 fi
+# Internal test/preview folders must never ship in the installer.
+for d in privacy-shield-test voice-cleanup-test readme-redo-preview; do
+  if [ -e "$APP/resources/app/$d" ]; then
+    echo "Internal folder leaked into Windows package: $d" >&2; exit 1
+  fi
+done
 node -e "const p=require('./$APP/resources/app/package.json'); if(p.version!==require('./package.json').version){console.error('version mismatch',p.version);process.exit(1)} console.log('packaged version',p.version)"
 du -sh "$APP"
