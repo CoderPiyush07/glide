@@ -8,7 +8,9 @@
   <sub><strong>Raw recording → Glide:</strong> auto-zoom on clicks, smooth cursor, backgrounds, offline English captions. No timeline wrestling.</sub>
 </p>
 
-<h3 align="center">A free, open-source Screen Studio alternative<br>for Windows creators.</h3>
+<h3 align="center">Not your average screen recorder.</h3>
+
+<p align="center">A free, open-source Screen Studio alternative for Windows creators.</p>
 
 <p align="center">
   <a href="https://getglide.gitlab.io/"><img src="https://img.shields.io/badge/Website-getglide.gitlab.io-7c3aed?style=for-the-badge" alt="Website"></a>
