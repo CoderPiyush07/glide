@@ -15,13 +15,36 @@ const Perf = window.GlidePerf;
 const Report = window.GlideReport;
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
-// Linux spike (step 1): recording is stubbed until PipeWire portal
-// capture lands; editor/import/captions/export work. See
+// Linux step 2: recording via Chromium capture — portal picker on
+// Wayland, source grid on X11, single-cursor always. See
 // docs/linux-spike.md. Windows paths below are untouched.
 const GLIDE_PLATFORM = (window.glideAPI && window.glideAPI.platform) || 'win32';
-const RECORDING_STUB_MESSAGE =
-  'Recording on Linux is not wired up yet — this Linux build is an editor spike. ' +
-  'Import a video, edit, caption and export work now; screen capture arrives with the PipeWire portal step.';
+const IS_LINUX = GLIDE_PLATFORM === 'linux';
+let platformInfoCache = null;
+async function getPlatformInfo() {
+  if (platformInfoCache) return platformInfoCache;
+  try {
+    platformInfoCache = window.glideAPI.platformInfo
+      ? await window.glideAPI.platformInfo()
+      : { platform: GLIDE_PLATFORM, session: IS_LINUX ? 'unknown' : 'windows' };
+  } catch (_) {
+    platformInfoCache = { platform: GLIDE_PLATFORM, session: IS_LINUX ? 'unknown' : 'windows' };
+  }
+  return platformInfoCache;
+}
+const WAYLAND_RECORD_MESSAGE =
+  'On Wayland, your system shows the screen/window picker when you start — ' +
+  'Glide cannot list sources itself. The real cursor is recorded (Glide draws ' +
+  'no second cursor). Wayland blocks global cursor/click tracking, so ' +
+  'auto-zoom from clicks is unavailable here; add zooms manually on the timeline. ' +
+  'No recording pill on Linux (it would appear in the recording) — stop from ' +
+  'Glide or Ctrl+Shift+S (the shortcut may not fire on Wayland).';
+const X11_RECORD_MESSAGE =
+  'Pick a screen or window. The real cursor is recorded (Glide draws no ' +
+  'second cursor). Cursor position is tracked for auto-zoom; click tracking ' +
+  'needs the xinput tool, otherwise zooms are guessed from cursor pauses. ' +
+  'No recording pill on Linux (it would appear in the recording) — stop from ' +
+  'Glide or Ctrl+Shift+S.';
 
 // 23 wallpaper gradients for the Frame panel grid (first = reference purple).
 const BGS = [
@@ -4686,6 +4709,7 @@ function showRecordingOverlay(micOn) {
   if (!window.glideAPI || !window.glideAPI.overlayShow) return;
   window.glideAPI.overlayShow({ startedAt: recStartEpoch || Date.now(), micOn: !!micOn })
     .then((res) => {
+      if (res && res.hidden) return; // Linux: pill deliberately hidden, status already explains
       if (res && !res.ok) setStatus(`Recording — overlay unavailable (${res.error || 'unknown'}), Ctrl+Shift+S stops.`);
       else if (res && res.protected === false) setStatus(`Recording — WARNING: overlay capture-exclusion unverified (affinity ${res.affinity})${res.freezeFallback ? ', native helper is freezing the overlay region instead' : ''}. Ctrl+Shift+S stops.`);
     })
@@ -5147,22 +5171,22 @@ let audioRecorder = null, audioChunks = [], sysAudioStream = null;
 let pauseClock = null, recPaused = false;
 let pendingAudioSources = []; // actual mic/system tracks captured, for captions diagnostics
 let camWarning = null; // optional-webcam failure note, surfaced after recording
+let sysAudioWarning = null; // Linux monitor-source note, surfaced in status
 
 async function openRecordSheet() {
-  if (GLIDE_PLATFORM === 'linux') {
-    $('recordSheet').classList.remove('hidden');
-    const sub = document.querySelector('#recordSheet .sheet-sub');
-    if (sub) sub.textContent = RECORDING_STUB_MESSAGE;
-    $('sourceGrid').innerHTML = '';
-    $('recordStart').disabled = true;
-    $('recordNote').textContent = '';
-    setStatus(RECORDING_STUB_MESSAGE);
-    return;
-  }
+  const info = await getPlatformInfo();
   $('recordSheet').classList.remove('hidden');
   refreshMicDevices().then(() => startMicMeter());
   refreshCameraDevices();
   syncCamSelectRow();
+  if (IS_LINUX) {
+    const sub = document.querySelector('#recordSheet .sheet-sub');
+    if (sub) sub.textContent = info.session === 'wayland' ? WAYLAND_RECORD_MESSAGE : X11_RECORD_MESSAGE;
+    // No pill on Linux: minimizing could strand the user with no stop
+    // control if the global shortcut does not fire (Wayland).
+    const min = $('minimizeOn');
+    if (min) { min.checked = false; min.disabled = true; }
+  }
   $('recordNote').textContent = 'Loading screens…';
   const [sources, displays] = await Promise.all([window.glideAPI.sources(), window.glideAPI.displays()]);
   sheetDisplays = displays;
@@ -5195,7 +5219,18 @@ async function openRecordSheet() {
   // Pre-select first screen.
   const firstScreen = sources.findIndex((s) => String(s.id || '').startsWith('screen'));
   if (firstScreen >= 0) grid.children[firstScreen].click();
-  $('recordNote').textContent = sources.length ? '' : 'No screens found.';
+  if (IS_LINUX && info.session === 'wayland') {
+    // Portal picker chooses the source at Start; bounds default to the
+    // primary display for cursor mapping (no cursor samples on Wayland).
+    selectedSource = { id: 'portal', name: 'System picker' };
+    const disp = displays.find((d) => d.primary) || displays[0];
+    recDisplayBounds = disp ? disp.bounds : null;
+    selectedIsPrimaryScreen = false;
+    $('recordStart').disabled = false;
+    $('recordNote').textContent = 'Start opens your system screen picker.';
+  } else {
+    $('recordNote').textContent = sources.length ? '' : 'No screens found.';
+  }
 }
 $('recordBtn').addEventListener('click', () => {
   if (recorder && (recorder.state === 'recording' || recorder.state === 'paused')) stopRecording();
@@ -5208,7 +5243,6 @@ function pickMime(candidates) {
 }
 
 async function startRecording() {
-  if (GLIDE_PLATFORM === 'linux') { setStatus(RECORDING_STUB_MESSAGE); return; }
   if (!selectedSource) return;
   if (state.exporting) { setStatus('Wait for the export to finish before recording.'); return; }
   $('recordSheet').classList.add('hidden');
@@ -5225,7 +5259,7 @@ async function startRecording() {
   // so the smoothed redrawn cursor is the only cursor. Any failure falls
   // through to Chromium capture in single-cursor mode below.
   recMode = 'chromium';
-  if (selectedIsPrimaryScreen && window.glideAPI.nativeStart) {
+  if (!IS_LINUX && selectedIsPrimaryScreen && window.glideAPI.nativeStart) {
     setStatus('Starting native capture…');
     const nat = await window.glideAPI.nativeStart().catch((e) => ({ ok: false, error: e.message }));
     if (nat && nat.ok) {
@@ -5245,9 +5279,18 @@ async function startRecording() {
     // Glide draws no second cursor regardless of what the track reports.
     screenStream = await navigator.mediaDevices.getDisplayMedia({
       video: { cursor: 'never', frameRate: { ideal: 60, max: 60 } },
-      audio: wantSys,
+      // Linux has no Chromium loopback; system audio comes from a
+      // PipeWire/Pulse monitor input device below, when one exists.
+      audio: IS_LINUX ? false : wantSys,
     });
   } catch (e) {
+    if (IS_LINUX) {
+      const info = await getPlatformInfo();
+      setStatus(info.session === 'wayland'
+        ? 'Capture did not start — the system picker was cancelled, or no screen-cast portal is available on this desktop. Nothing was recorded.'
+        : 'Could not start capture: ' + e.message);
+      return;
+    }
     try {
       screenStream = await navigator.mediaDevices.getUserMedia({
         audio: false,
@@ -5281,6 +5324,30 @@ async function startRecording() {
       audioTracks.push(...micStream.getAudioTracks());
       if (micStream.getAudioTracks().length) pendingAudioSources.push('mic');
     } catch (e) { setStatus('Mic unavailable, recording without it — captions will have no voice track.'); }
+  }
+  sysAudioWarning = null;
+  if (IS_LINUX && wantSys) {
+    // PipeWire/Pulse monitor sources appear as input devices labelled
+    // "... Monitor" once mic permission exposes labels. Pick one if it
+    // exists; otherwise record without system audio and say so.
+    try {
+      const devices = await navigator.mediaDevices.enumerateDevices();
+      const monitor = devices.find((d) => d.kind === 'audioinput' && /monitor/i.test(d.label || ''));
+      if (monitor) {
+        const monStream = await navigator.mediaDevices.getUserMedia({
+          audio: { deviceId: { exact: monitor.deviceId },
+            echoCancellation: false, noiseSuppression: false, autoGainControl: false },
+          video: false,
+        });
+        audioTracks.push(...monStream.getAudioTracks());
+        if (monStream.getAudioTracks().length) pendingAudioSources.push('system');
+        sysAudioStream = monStream;
+      } else {
+        sysAudioWarning = 'No system-audio monitor device found on this Linux setup — recording without system audio.';
+      }
+    } catch (e) {
+      sysAudioWarning = 'System audio monitor could not be opened — recording without system audio.';
+    }
   }
   if (audioTracks.length) {
     audioCtx = new AudioContext();
@@ -5318,7 +5385,15 @@ async function startRecording() {
   $('exportBtn').disabled = true;
   showRecordingOverlay(!!micStream);
   recTimerInt = setInterval(() => { $('recTimer').textContent = fmtTime(pauseClock ? pauseClock.elapsedMs() : Date.now() - recStartEpoch); }, 250);
-  setStatus(trackInfo.clickDetection === 'koffi'
+  setStatus(IS_LINUX
+    ? ('Recording — ' + (trackInfo.clickDetection === 'xinput'
+        ? 'click tracking on (xinput).'
+        : trackInfo.cursorTracking === 'unavailable'
+          ? 'Wayland blocks cursor/click tracking, so zooms are manual on the timeline.'
+          : 'cursor position tracked; click detection unavailable (no xinput), zooms will use cursor pauses.')
+      + ' No pill on Linux; stop from Glide or Ctrl+Shift+S.'
+      + (sysAudioWarning ? ' ' + sysAudioWarning : ''))
+    : trackInfo.clickDetection === 'koffi'
     ? 'Recording — click tracking on. The overlay pill at the top is not captured; stop from it or Ctrl+Shift+S.'
     : 'Recording — click detection unavailable on this machine, zooms will use cursor pauses. The overlay pill is not captured.');
   if ($('minimizeOn').checked) window.glideAPI.minimize();
@@ -5534,7 +5609,8 @@ async function finishRecording() {
   clearInterval(recTimerInt);
   const elapsed = pauseClock ? pauseClock.elapsedMs() : Date.now() - recStartEpoch;
   const track = await window.glideAPI.trackStop();
-  [recStream, micStream, camStream].forEach((s) => s && s.getTracks().forEach((t) => t.stop()));
+  [recStream, micStream, camStream, sysAudioStream].forEach((s) => s && s.getTracks().forEach((t) => t.stop()));
+  sysAudioStream = null;
   if (audioCtx) audioCtx.close().catch(() => {});
   window.glideAPI.restore();
   setRecordBtn(false); updateBusy();
@@ -5556,7 +5632,9 @@ async function finishRecording() {
   state.hasAudio = false;
   state.audioBlob = blob; // Chromium recording may carry mic/system audio in-file
   finishCommon(track, elapsed,
-    `Mode: single-cursor (${selectedSource && selectedSource.id.startsWith('screen') ? 'Chromium screen' : 'Chromium window'} capture${selectedSource ? ` "${selectedSource.name}"` : ''}) · real cursor in recording, Glide draws no second cursor`);
+    IS_LINUX
+      ? `Mode: single-cursor (Linux ${selectedSource && selectedSource.id === 'portal' ? 'portal/PipeWire' : 'Chromium X11'} capture) · real cursor in recording, Glide draws no second cursor`
+      : `Mode: single-cursor (${selectedSource && selectedSource.id.startsWith('screen') ? 'Chromium screen' : 'Chromium window'} capture${selectedSource ? ` "${selectedSource.name}"` : ''}) · real cursor in recording, Glide draws no second cursor`);
 }
 
 function finishCommon(track, elapsed, modeNote) {
@@ -5578,7 +5656,11 @@ function finishCommon(track, elapsed, modeNote) {
   // Clicks = mouse-down transitions, sub-sample interpolated.
   state.clicks = M.extractClicks(state.samplesRaw).filter((c) => c.t >= 0);
   let clickNote = `${state.clicks.length} clicks tracked`;
-  if (track.clickDetection !== 'koffi' || state.clicks.length === 0) {
+  if (track.cursorTracking === 'unavailable' || state.samplesRaw.length === 0) {
+    // Wayland: no cursor samples exist by design — no invented zooms.
+    state.clicks = [];
+    clickNote = 'cursor/click tracking unavailable on Wayland — add zooms manually';
+  } else if ((track.clickDetection !== 'koffi' && track.clickDetection !== 'xinput') || state.clicks.length === 0) {
     state.clicks = dwellClicks(state.samplesRaw);
     clickNote = `click detection unavailable — ${state.clicks.length} zooms guessed from cursor pauses`;
   }

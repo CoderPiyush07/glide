@@ -1,7 +1,8 @@
 // Voice Cleanup: DeepFilterNet3 (MIT OR Apache-2.0) full-strength
-// offline denoise. The official Windows binary (model embedded) is
+// offline denoise. The official binary (model embedded) is
 // downloaded once on first use from the pinned GitHub release, SHA-256
 // verified before it is ever run, then cached in userData/models.
+// Windows: msvc exe. Linux x64: static musl build (no glibc coupling).
 // Audio never leaves the PC. Renderer sends only a WAV buffer +
 // strength; URL/path/args are owned here.
 'use strict';
@@ -13,11 +14,32 @@ const https = require('https');
 const { spawn } = require('child_process');
 
 const VERSION = '0.5.6';
-const EXE_NAME = 'deep-filter.exe';
-const DOWNLOAD_URL = 'https://github.com/Rikorose/DeepFilterNet/releases/download/v' +
-  VERSION + '/deep-filter-' + VERSION + '-x86_64-pc-windows-msvc.exe';
-const EXPECTED_SHA256 = '75e11fa16445f560cb6b021521ddb89e89270d13b83089705d98776f58fd7915';
-const EXPECTED_SIZE = 26912256;
+const PINS = {
+  win32: {
+    exeName: 'deep-filter.exe',
+    url: 'https://github.com/Rikorose/DeepFilterNet/releases/download/v' +
+      VERSION + '/deep-filter-' + VERSION + '-x86_64-pc-windows-msvc.exe',
+    sha256: '75e11fa16445f560cb6b021521ddb89e89270d13b83089705d98776f58fd7915',
+    size: 26912256,
+  },
+  linux: {
+    exeName: 'deep-filter',
+    url: 'https://github.com/Rikorose/DeepFilterNet/releases/download/v' +
+      VERSION + '/deep-filter-' + VERSION + '-x86_64-unknown-linux-musl',
+    sha256: '70775e251eee44c0f2451a1e833326cf8bcbbe304d3e7cd12851e6fce72ef7da',
+    size: 36417296,
+  },
+};
+function pinFor(platform, arch) {
+  const p = platform || process.platform;
+  const a = arch || process.arch;
+  if (a !== 'x64') return null;
+  return PINS[p] || null;
+}
+const EXE_NAME = (pinFor() || PINS.win32).exeName;
+const DOWNLOAD_URL = (pinFor() || PINS.win32).url;
+const EXPECTED_SHA256 = (pinFor() || PINS.win32).sha256;
+const EXPECTED_SIZE = (pinFor() || PINS.win32).size;
 const MAX_WAV_BYTES = 512 * 1024 * 1024;
 const ALLOWED_HOSTS = ['github.com', 'objects.githubusercontent.com',
   'release-assets.githubusercontent.com'];
@@ -50,13 +72,14 @@ function sha256File(file) {
     input.on('end', () => resolve(h.digest('hex')));
   });
 }
-async function exeReady(exe) {
+async function exeReady(exe, pin) {
+  const p = pin || pinFor() || PINS.win32;
   try {
-    if (fs.statSync(exe).size !== EXPECTED_SIZE) return false;
-    return (await sha256File(exe)) === EXPECTED_SHA256;
+    if (fs.statSync(exe).size !== p.size) return false;
+    return (await sha256File(exe)) === p.sha256;
   } catch (_) { return false; }
 }
-function download(url, dest, redirects) {
+function download(url, dest, redirects, maxBytes) {
   return new Promise((resolve, reject) => {
     let host;
     try { host = new URL(url).hostname; } catch (_) { reject(new Error('bad download URL')); return; }
@@ -67,7 +90,7 @@ function download(url, dest, redirects) {
       if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
         res.resume();
         if ((redirects || 0) >= 5) { reject(new Error('too many redirects')); return; }
-        download(new URL(res.headers.location, url).toString(), dest, (redirects || 0) + 1)
+        download(new URL(res.headers.location, url).toString(), dest, (redirects || 0) + 1, maxBytes)
           .then(resolve, reject);
         return;
       }
@@ -78,7 +101,7 @@ function download(url, dest, redirects) {
       let bytes = 0;
       res.on('data', (c) => {
         bytes += c.length;
-        if (bytes > EXPECTED_SIZE) { req.destroy(new Error('download too large')); }
+        if (bytes > (maxBytes || EXPECTED_SIZE)) { req.destroy(new Error('download too large')); }
       });
       res.pipe(out);
       out.on('finish', () => out.close(() => resolve(bytes)));
@@ -90,21 +113,27 @@ function download(url, dest, redirects) {
 }
 let ensurePromise = null;
 async function ensureExe(modelsBase) {
+  const pin = pinFor();
+  if (!pin) throw new Error('Voice Cleanup is not available on this platform yet.');
   const dir = path.join(modelsBase, 'deepfilter');
-  const exe = path.join(dir, EXE_NAME);
-  if (await exeReady(exe)) return exe;
+  const exe = path.join(dir, pin.exeName);
+  if (await exeReady(exe, pin)) {
+    if (process.platform !== 'win32') { try { fs.chmodSync(exe, 0o755); } catch (_) {} }
+    return exe;
+  }
   if (!ensurePromise) {
     ensurePromise = (async () => {
       fs.mkdirSync(dir, { recursive: true });
       const part = exe + '.part';
       try { fs.unlinkSync(part); } catch (_) {}
-      await download(DOWNLOAD_URL, part, 0);
-      if (!(await exeReady(part))) {
+      await download(pin.url, part, 0, pin.size);
+      if (!(await exeReady(part, pin))) {
         try { fs.unlinkSync(part); } catch (_) {}
         throw new Error('Voice Cleanup pack failed verification — try again.');
       }
       try { fs.unlinkSync(exe); } catch (_) {}
       fs.renameSync(part, exe);
+      if (process.platform !== 'win32') fs.chmodSync(exe, 0o755);
       return exe;
     })().finally(() => { ensurePromise = null; });
   }
@@ -118,8 +147,8 @@ async function cleanWav(modelsBase, wavBuffer, strength, deps) {
   const run = deps && deps.run ? deps.run : null;
   let exe = null;
   if (!run) {
-    if (process.platform !== 'win32') {
-      return { ok: false, error: 'Voice Cleanup is Windows-only for now — the Linux DeepFilterNet binary is not wired up yet.' };
+    if (!pinFor()) {
+      return { ok: false, error: 'Voice Cleanup is not available on this platform yet.' };
     }
     try { exe = await ensureExe(modelsBase); }
     catch (e) { return { ok: false, error: 'Voice Cleanup pack download failed: ' + e.message }; }
@@ -154,5 +183,5 @@ async function cleanWav(modelsBase, wavBuffer, strength, deps) {
     try { fs.rmSync(work, { recursive: true, force: true }); } catch (_) {}
   }
 }
-module.exports = { VERSION, DOWNLOAD_URL, EXPECTED_SHA256, EXPECTED_SIZE,
+module.exports = { VERSION, PINS, pinFor, DOWNLOAD_URL, EXPECTED_SHA256, EXPECTED_SIZE,
   normalizeVoiceCleanup, attenLimDb, isWav, ensureExe, cleanWav };

@@ -7,6 +7,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('glideAPI', {
   platform: process.platform,
+  platformInfo: () => ipcRenderer.invoke('glide:platform-info'),
   sources: () => ipcRenderer.invoke('glide:sources'),
   displays: () => ipcRenderer.invoke('glide:displays'),
   setCapture: (choice) => ipcRenderer.invoke('glide:set-capture', choice),

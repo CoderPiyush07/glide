@@ -13,13 +13,23 @@ const updateCore = require('./update');
 const updateDownload = require('./update-download');
 const voiceCleanup = require('./voice-cleanup');
 const platformCore = require('./platform');
-const caps = platformCore.capabilities(process.platform);
+const { createXinputParser } = require('./linux-input');
+const caps = platformCore.capabilities(process.platform, process.env);
+if (caps.isLinux && caps.session === 'wayland') {
+  // Wayland screen capture goes through xdg-desktop-portal + PipeWire;
+  // Chromium's PipeWire capturer must be enabled for getDisplayMedia /
+  // desktopCapturer to reach the portal picker. On X11 the flag must
+  // NOT be set: it forces the PipeWire capturer and breaks the native
+  // X11 capturer where no portal exists (verified under Xvfb).
+  try { app.commandLine.appendSwitch('enable-features', 'WebRTCPipeWireCapturer'); } catch (_) {}
+}
 const zlib = require('zlib');
 
 let win = null;
 let overlayWin = null;
 let overlayState = null; // { startedAt, micOn } while recording
 let captureChoice = { sourceId: null, systemAudio: false };
+let lastCaptureSources = []; // DesktopCapturerSource objects from glide:sources
 let busyReason = null; let closeConfirmed = false;
 let nativeProc = null; // module scope: overlay fallback needs helper stdin
 
@@ -589,15 +599,65 @@ function writeNativeCommand(command) {
 let trackTimer = null;
 let trackSamples = [];
 let trackStartedAt = 0;
+// Linux X11 click state from the optional xinput subprocess.
+let xinputProc = null;
+let xinputDown = false;
+let xinputOk = false;
+function startXinputClicks() {
+  xinputDown = false; xinputOk = false;
+  try {
+    // Probe first so track-start can honestly report click detection
+    // before recording begins, not after the first click.
+    const probe = require('child_process').spawnSync('xinput', ['--version'], { timeout: 2000 });
+    if (probe.error || probe.status !== 0) return;
+    xinputOk = true;
+    const proc = spawn('xinput', ['test-xi2', '--root'], { stdio: ['ignore', 'pipe', 'ignore'] });
+    xinputProc = proc;
+    const parser = createXinputParser();
+    let buf = '';
+    proc.stdout.on('data', (d) => {
+      xinputOk = true; // tool exists and is streaming events
+      buf += d.toString();
+      if (buf.length > 65536) buf = buf.slice(-65536);
+      let idx;
+      while ((idx = buf.indexOf('\n')) >= 0) {
+        const line = buf.slice(0, idx); buf = buf.slice(idx + 1);
+        const down = parser.feed(line);
+        if (down !== null) xinputDown = down;
+      }
+    });
+    proc.on('error', () => { if (xinputProc === proc) { xinputProc = null; xinputOk = false; } });
+    proc.on('exit', () => { if (xinputProc === proc) { xinputProc = null; xinputDown = false; } });
+  } catch (_) { xinputProc = null; xinputOk = false; }
+}
+function stopXinputClicks() {
+  if (xinputProc) { try { xinputProc.kill(); } catch (_) {} xinputProc = null; }
+  xinputDown = false;
+}
+function effectiveClickDetection() {
+  if (caps.isWindows) return clickDetection;
+  if (caps.isLinux && caps.session !== 'wayland') return xinputOk ? 'xinput' : 'position-only';
+  return 'unavailable';
+}
 function startTracking() {
   trackSamples = [];
   trackStartedAt = Date.now();
   if (trackTimer) clearInterval(trackTimer);
+  trackTimer = null;
+  if (caps.cursorTracking === 'unavailable') {
+    // Wayland: global cursor position cannot be read by design.
+    // Record no samples rather than fake/stale positions; renderer
+    // labels auto-zoom unavailable and zooms stay manual.
+    return;
+  }
+  if (caps.isLinux) startXinputClicks();
   trackTimer = setInterval(() => {
     const p = screen.getCursorScreenPoint();
     let down = false;
     if (getAsyncKeyState) {
       try { down = (getAsyncKeyState(0x01) & 0x8000) !== 0; } catch (_) { down = false; }
+    } else if (caps.isLinux) {
+      down = xinputDown;
     }
     trackSamples.push({ t: Date.now(), x: p.x, y: p.y, down });
   }, 8); // ~125Hz polling halves click-time quantization (±4ms)
@@ -605,7 +665,10 @@ function startTracking() {
 function stopTracking() {
   if (trackTimer) clearInterval(trackTimer);
   trackTimer = null;
-  return { samples: trackSamples, startedAt: trackStartedAt, endedAt: Date.now(), clickDetection };
+  const detection = effectiveClickDetection();
+  stopXinputClicks();
+  return { samples: trackSamples, startedAt: trackStartedAt, endedAt: Date.now(),
+    clickDetection: detection, cursorTracking: caps.cursorTracking, session: caps.session };
 }
 
 // ---- recording overlay (v0.7.2): small semi-transparent pill at the top
@@ -615,6 +678,15 @@ function stopTracking() {
 // both the DXGI native helper and Chromium capture skip this window.
 // On older Windows it degrades to WDA_MONITOR (black box in capture).
 function showOverlay(state) {
+  if (caps.overlay === 'hidden') {
+    // Linux: no capture exclusion exists, so a pill would appear in
+    // the recording. Stay hidden; stop from Glide's window or
+    // Ctrl+Shift+S (which may not fire on Wayland compositors).
+    overlayState = Object.assign({ startedAt: Date.now(), micOn: false }, sanitizeOverlayState(state));
+    return { ok: true, hidden: true, contentProtection: false, protected: false,
+      affinity: null, error: null, freezeFallback: false,
+      note: 'overlay pill hidden on Linux (it would appear in the recording)' };
+  }
   overlayState = Object.assign({ startedAt: Date.now(), micOn: false }, sanitizeOverlayState(state));
   const W = 332, H = 46;
   const disp = screen.getPrimaryDisplay();
@@ -765,6 +837,85 @@ function createWindow() {
   if (exportArg) {
     setTimeout(() => { console.error('export test timeout'); app.exit(2); }, 60000);
   }
+  // Linux step 2 smoke (argv-only, like --screenshot/--export-test):
+  // drive the real record flow headless — open sheet, start, stop,
+  // land in editor — then screenshot + print RECORD_SMOKE_RESULT.
+  // Under Xvfb this proves the X11/Chromium path only, never Wayland.
+  const recordSmokeArg = process.argv.find((a) => a.startsWith('--record-smoke='));
+  if (recordSmokeArg) {
+    const out = recordSmokeArg.split('=')[1];
+    win.webContents.once('did-finish-load', () => {
+      const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+      const js = (code) => win.webContents.executeJavaScript(code, true);
+      (async () => {
+        let result = { ok: false, error: 'not run' };
+        try {
+          await sleep(2500);
+          await js(`(() => {
+            const discard = [...document.querySelectorAll('button')]
+              .find((b) => b.textContent.trim() === 'Discard draft');
+            if (discard && discard.offsetParent !== null) discard.click();
+            return true;
+          })()`);
+          await sleep(500);
+          await js(`(() => {
+            for (const id of ['micOn','camOn','sysAudioOn','minimizeOn','countdownOn']) {
+              const el = document.getElementById(id); if (el) el.checked = false;
+            }
+            document.getElementById('recordBtn').click();
+            return true;
+          })()`);
+          for (let i = 0; i < 120; i++) {
+            await sleep(250);
+            if (await js(`!document.getElementById('recordStart').disabled`)) break;
+          }
+          const sheetNote = await js(`document.getElementById('recordNote').textContent`);
+          await js(`document.getElementById('recordStart').click(); true`);
+          await sleep(8000);
+          const during = await js(`document.getElementById('status') ? document.getElementById('status').textContent : ''`);
+          await js(`document.getElementById('recordBtn').click(); true`);
+          let status = '';
+          for (let i = 0; i < 60; i++) {
+            await sleep(500);
+            status = await js(`document.getElementById('status') ? document.getElementById('status').textContent : ''`);
+            const dn = await js(`document.getElementById('docName').textContent`);
+            if (dn === 'My recording' || /Could not start capture|Native capture failed/.test(status)) break;
+          }
+          const docName = await js(`document.getElementById('docName').textContent`);
+          // Capture -> editor -> export: drive the real export dialog
+          // at 720p/24fps and wait for the saved-file status.
+          let exportStatus = '';
+          if (docName === 'My recording') {
+            await sleep(2000);
+            await js(`document.getElementById('exportBtn').click(); true`);
+            await sleep(600);
+            await js(`(() => {
+              const q = document.querySelector('[data-dialog-quality="720"]'); if (q) q.click();
+              const f = document.querySelector('[data-dialog-fps="24"]'); if (f) f.click();
+              document.getElementById('exportDialogConfirm').click();
+              return true;
+            })()`);
+            for (let i = 0; i < 90; i++) {
+              await sleep(1000);
+              exportStatus = await js(`document.getElementById('status').textContent`);
+              if (/Exported|saved|Export failed|failed/i.test(exportStatus)) break;
+            }
+          }
+          result = { ok: docName === 'My recording' && /^Recording/.test(during) &&
+              /Exported|saved/i.test(exportStatus),
+            sheetNote, during, status, exportStatus, docName,
+            session: caps.session, recording: caps.recording };
+          const img = await win.webContents.capturePage();
+          fs.writeFileSync(out, img.toPNG());
+        } catch (e) {
+          result = { ok: false, error: e.message, session: caps.session };
+        }
+        console.log('RECORD_SMOKE_RESULT', JSON.stringify(result).slice(0, 2000));
+        app.exit(result.ok ? 0 : 3);
+      })();
+    });
+    setTimeout(() => { console.error('record smoke timeout'); app.exit(2); }, 90000);
+  }
 }
 
 app.whenReady().then(() => {
@@ -812,8 +963,27 @@ app.whenReady().then(() => {
         return;
       }
       if (!captureChoice.sourceId) { callback({}); return; }
+      if (caps.recording === 'portal') {
+        // Wayland: Glide cannot enumerate sources; asking Chromium for
+        // sources opens the xdg-desktop-portal picker and returns only
+        // what the user picked there. Cancelling the picker yields no
+        // sources, which we surface as a denied capture — never a
+        // fallback screen the user did not choose.
+        const picked = await desktopCapturer.getSources({ types: ['screen', 'window'] });
+        if (!picked.length) {
+          console.error('[glide] portal picker returned no source (cancelled or no portal)');
+          callback({});
+          return;
+        }
+        callback({ video: picked[0] });
+        return;
+      }
       const sources = await desktopCapturer.getSources({ types: ['screen', 'window'] });
-      const source = sources.find((src) => src.id === captureChoice.sourceId);
+      // Linux/X11: re-enumerating inside the display-media request can
+      // return an empty list (verified under Xvfb); the source object
+      // the user picked from glide:sources still captures fine.
+      const source = sources.find((src) => src.id === captureChoice.sourceId) ||
+        lastCaptureSources.find((src) => src.id === captureChoice.sourceId);
       if (!source) {
         console.error('[glide] display-media source no longer exists:', plainText(captureChoice.sourceId, 80));
         callback({});
@@ -829,12 +999,25 @@ app.whenReady().then(() => {
   }, { useSystemPicker: false });
 
   handleMain('glide:sources', async () => {
-    if (caps.recording === 'stubbed') return []; // Linux spike: step 2 portal capture
-    const sources = await desktopCapturer.getSources({
+    if (caps.recording === 'stubbed' || caps.recording === 'portal') return [];
+    // Windows + Linux/X11: source grid. (Wayland uses the portal picker
+    // at record time; enumerating here would pop the picker early.)
+    let sources = await desktopCapturer.getSources({
       types: ['screen', 'window'],
       thumbnailSize: { width: 400, height: 250 },
       fetchWindowIcons: false,
     });
+    // Linux/X11 enumeration can transiently return empty right after
+    // launch (verified under Xvfb); retry briefly before giving up.
+    for (let i = 0; caps.isLinux && sources.length === 0 && i < 4; i++) {
+      await new Promise((r) => setTimeout(r, 500));
+      sources = await desktopCapturer.getSources({
+        types: ['screen', 'window'],
+        thumbnailSize: { width: 400, height: 250 },
+        fetchWindowIcons: false,
+      });
+    }
+    lastCaptureSources = sources;
     return sources
       .filter((s) => s.name !== 'Glide' && s.name !== 'Glide Recording')
       .map((s) => ({
@@ -976,7 +1159,15 @@ app.whenReady().then(() => {
     }
     return { ok: true, paused: !!paused };
   });
-  handleMain('glide:track-start', () => { startTracking(); return { clickDetection, startedAt: trackStartedAt }; });
+  handleMain('glide:track-start', () => { startTracking(); return {
+    clickDetection: effectiveClickDetection(), cursorTracking: caps.cursorTracking,
+    session: caps.session, startedAt: trackStartedAt }; });
+  handleMain('glide:platform-info', () => ({
+    platform: caps.platform, session: caps.session, recording: caps.recording,
+    cursorTracking: caps.cursorTracking, clickDetection: caps.clickDetection,
+    overlay: caps.overlay, systemAudio: caps.systemAudio,
+    voiceCleanup: caps.voiceCleanup,
+  }));
   handleMain('glide:track-stop', () => stopTracking());
   handleMain('glide:minimize', () => { if (win) win.minimize(); return true; });
   handleMain('glide:win-maximize-toggle', () => {

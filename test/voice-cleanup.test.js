@@ -10,8 +10,16 @@ test('normalize defaults full strength, clamps', () => {
   assert.ok(VC.attenLimDb(50) < VC.attenLimDb(100));
 });
 test('pinned pack url/hash', () => {
-  assert.match(VC.DOWNLOAD_URL, /Rikorose\/DeepFilterNet\/releases\/download\/v0\.5\.6\/.*windows-msvc\.exe$/);
-  assert.match(VC.EXPECTED_SHA256, /^[0-9a-f]{64}$/);
+  assert.match(VC.PINS.win32.url, /Rikorose\/DeepFilterNet\/releases\/download\/v0\.5\.6\/.*windows-msvc\.exe$/);
+  assert.match(VC.PINS.linux.url, /Rikorose\/DeepFilterNet\/releases\/download\/v0\.5\.6\/deep-filter-0\.5\.6-x86_64-unknown-linux-musl$/);
+  for (const pin of [VC.PINS.win32, VC.PINS.linux]) {
+    assert.match(pin.sha256, /^[0-9a-f]{64}$/);
+    assert.ok(pin.size > 20_000_000);
+  }
+  assert.strictEqual(VC.pinFor('linux', 'x64'), VC.PINS.linux);
+  assert.strictEqual(VC.pinFor('win32', 'x64'), VC.PINS.win32);
+  assert.strictEqual(VC.pinFor('linux', 'arm64'), null);
+  assert.strictEqual(VC.pinFor('darwin', 'x64'), null);
 });
 test('cleanWav runs engine with -D full atten, returns wav', async () => {
   let argsSeen;

@@ -1,9 +1,10 @@
 # Glide on Linux — spike audit and porting plan
 
-Status: **step 1 spike** (branch `linux-spike`). The editor builds,
-runs and packages as an x64 AppImage on Linux. Screen recording is
-stubbed with a clear in-app message until step 2. No Linux release
-has been published; Windows v0.21.1 is unchanged.
+Status: **step 2 capture layer** (branch `linux-spike`). The editor
+builds, runs and packages as an x64 AppImage on Linux, and recording
+is wired up (portal picker on Wayland, source grid on X11). No Linux
+release has been published; Windows v0.21.1 is unchanged. Step 2
+results and the per-session capability table are at the end.
 
 Verified on the spike: the app launches headless (Xvfb), the editor
 UI renders (demo project, timeline, panels), the unit suite passes,
@@ -153,3 +154,109 @@ whitelist mirroring `package-win.sh` exclusions) and CI.
 5. Beta AppImage attached to a GitHub pre-release with a
    "Linux testers wanted" call — only after real-desktop recording
    is verified by someone.
+
+## Step 2 results (capture layer)
+
+Status: **step 2 done on `linux-spike`** (not merged, no release).
+Recording is wired into the existing record flow on Linux;
+single-cursor always (real cursor in frame, Glide draws no second
+cursor — Chromium reported `cursor: 'always'` under Xvfb despite the
+`cursor: 'never'` request, so the redrawn smoothed cursor stays
+Windows-native-only).
+
+### Per-session capability table
+
+| Capability | Windows | Linux X11 | Linux Wayland |
+|---|---|---|---|
+| Capture | DXGI native (cursor-free) + Chromium fallback | Chromium `desktopCapturer` source grid | xdg-desktop-portal + PipeWire system picker |
+| Cursor in frame | none (native) / real (fallback) | real | real (portal-dependent) |
+| Smoothed redrawn cursor | native mode only | no | no |
+| Cursor position tracking | ~125 Hz poll | ~125 Hz poll | unavailable (by design) |
+| Click detection | koffi `GetAsyncKeyState` | optional `xinput test-xi2` subprocess; else cursor-pause zooms | unavailable; manual zooms |
+| Auto-zoom | clicks | clicks (xinput) or pauses | manual only, labelled in UI |
+| Recording pill | capture-excluded pill | hidden (would appear in capture) | hidden |
+| Stop control | pill / Ctrl+Shift+S | Glide window / Ctrl+Shift+S | Glide window; shortcut may not fire |
+| System audio | WASAPI loopback | PipeWire/Pulse monitor input device if present, else honest note | same monitor-device path |
+| Mic / webcam | getUserMedia | getUserMedia | getUserMedia |
+| Voice Cleanup | pinned msvc exe | pinned static musl binary, SHA-256 verified | same |
+| Auto-update | NSIS installer | manual (releases page) | manual |
+
+Implementation notes:
+- Session detected from `WAYLAND_DISPLAY` / `XDG_SESSION_TYPE` /
+  `DISPLAY` (Wayland wins over XWayland's DISPLAY). Caps live in
+  `src/platform.js`; renderer gets them via `glide:platform-info`.
+- `WebRTCPipeWireCapturer` Chromium flag is set **only on Wayland**:
+  forcing it on X11 breaks the native X11 capturer where no portal
+  exists (verified under Xvfb — source list went empty).
+- Wayland: Glide cannot enumerate sources; `getDisplayMedia` →
+  main asks Chromium for sources, which opens the portal picker and
+  returns only the user's pick. Cancel/no-portal = denied capture,
+  never a fallback screen. Record sheet copy says this plainly.
+- X11: re-enumerating sources inside the display-media request can
+  return empty (verified under Xvfb); main falls back to the cached
+  `DesktopCapturerSource` object the user picked. Source enumeration
+  also retries briefly after launch.
+- X11 clicks: `src/linux-input.js` parses `xinput test-xi2 --root`
+  ButtonPress/Release detail 1. Probed before recording so the UI
+  honestly reports `xinput` vs `position-only`. No xinput = no fake
+  clicks, cursor-pause zooms instead.
+- Wayland tracking records **no samples** rather than stale/fake
+  positions; finish flow labels zooms manual.
+- Pill hidden on Linux; minimize-while-recording disabled there so
+  the user cannot be stranded without a stop control.
+- System audio: after mic permission exposes labels, an audioinput
+  labelled "… Monitor" is opened as the system-audio source. No
+  monitor device = recording continues with a plain status note.
+  A plain microphone is never guessed as system audio.
+- Voice Cleanup Linux pin: `deep-filter-0.5.6-x86_64-unknown-linux-musl`
+  (36,417,296 bytes, SHA-256
+  `70775e251eee44c0f2451a1e833326cf8bcbbe304d3e7cd12851e6fce72ef7da`),
+  static musl, chmod 755 after verified download. Verified locally:
+  binary runs, `cleanWav` end-to-end on a noisy 48 kHz WAV returned
+  cleaned audio.
+
+### Verified by us (VM + CI, nothing for Piyush to test)
+
+- Unit suite green (301 tests incl. session detection, xinput
+  parser, monitor picker, voice pins, guard wiring).
+- Headless Xvfb **capture → editor → export** smoke
+  (`--record-smoke=<png>`, argv-only like `--screenshot`): real
+  record sheet → Start → 1600×1000 X11 capture → Stop → recording
+  lands in editor ("My recording") → export dialog 720p/24 →
+  exported WebM on disk (342 KB, 5 s in the local run). CI runs the
+  same smoke against the packaged AppImage.
+- Record-sheet screenshot shows Linux copy, minimize disabled, mic
+  honestly "device not found" headless (no audio hardware here).
+- AppImage rebuild + payload leak guard pass (see CI).
+
+### Honest limits — Xvfb is X11 proof only
+
+Headless testing does **not** prove: Wayland portal picker flow,
+PipeWire frame rate/latency, cursor baking per compositor, global
+shortcut behaviour on GNOME/KDE Wayland, monitor-source naming on
+real PipeWire/Pulse setups, mic/webcam on real hardware, GPU
+rendering, multi-monitor/DPI, or `.glide` double-click association.
+
+### A beta tester must verify on real GNOME/KDE (Wayland + X11)
+
+1. Portal picker appears on Start (Wayland), cancel records nothing,
+   screen and window picks both record at usable frame rate.
+2. Cursor appears exactly once; no Glide-drawn second cursor.
+3. Stop from Glide window works; Ctrl+Shift+S behaviour noted.
+4. Mic + webcam bubble record; system audio monitor device found
+   (or the honest no-monitor note shows) on PipeWire and Pulse.
+5. X11: source grid thumbnails correct, cursor tracking zooms land
+   near clicks with and without `xinput` installed.
+6. Wayland: manual zooms work; UI copy about tracking is clear.
+7. Voice Cleanup first-use download + clean on a real voice clip.
+8. AppImage launches without `--no-sandbox` on their distro;
+   `.glide` association after desktop-entry install.
+9. Export MP4/WebM/GIF play correctly; captions generate offline.
+
+### Before a labelled Linux beta could be proposed
+
+Real-desktop verification above (at least one GNOME Wayland and one
+KDE or X11 tester), copy pass (help modal / report form Windows
+wording), update-check-only flow decision, and Piyush's separate go
+for merging `linux-spike` and attaching a beta AppImage to a
+pre-release. None of that is started.

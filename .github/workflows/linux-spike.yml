@@ -1,6 +1,8 @@
 name: Linux spike (AppImage)
-# Step 1 spike only: build + smoke-test the Linux AppImage.
+# Steps 1-2 spike only: build + smoke-test the Linux AppImage,
+# including an X11/Xvfb capture -> editor -> export record smoke.
 # No release is created; the AppImage is a workflow artifact.
+# Xvfb proves the X11 path only — never Wayland/portal behaviour.
 on:
   push:
     branches: [linux-spike]
@@ -33,11 +35,22 @@ jobs:
             --screenshot="$GITHUB_WORKSPACE/linux-smoke.png"
           test -s linux-smoke.png
           ls -la linux-smoke.png "$APPIMAGE"
-      - name: Upload AppImage + smoke screenshot
+      - name: Headless record smoke (X11/Xvfb capture -> editor -> export)
+        run: |
+          APPIMAGE=$(ls release/Glide-*-linux-x64.AppImage)
+          timeout 180 xvfb-run -a -s "-screen 0 1600x1000x24" "$APPIMAGE" \
+            --appimage-extract-and-run \
+            --no-sandbox --disable-gpu --disable-dev-shm-usage \
+            --record-smoke="$GITHUB_WORKSPACE/linux-record-smoke.png" \
+            | tee record-smoke.log
+          grep -q '"ok":true' record-smoke.log
+          test -s linux-record-smoke.png
+      - name: Upload AppImage + smoke screenshots
         uses: actions/upload-artifact@v4
         with:
           name: glide-linux-spike
           path: |
             release/Glide-*-linux-x64.AppImage
             linux-smoke.png
+            linux-record-smoke.png
           if-no-files-found: error
