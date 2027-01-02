@@ -149,7 +149,7 @@ test('file-assoc rejects control chars and overlong paths', () => {
 test('main: every IPC channel is sender-validated', () => {
   const main = src('main.js');
   const raw = main.match(/ipcMain\.(handle|on)\(/g) || [];
-  assert.equal(raw.length, 3, 'raw ipcMain only inside handleMain/onMain/onOverlay helpers');
+  assert.equal(raw.length, 4, 'raw ipcMain only inside handleMain/onMain/onOverlay/onArea helpers');
   assert.match(main, /function handleMain\(channel, fn\)/);
   assert.match(main, /event\.sender === win\.webContents/);
   assert.match(main, /event\.sender === overlayWin\.webContents/);
@@ -159,6 +159,10 @@ test('main: every IPC channel is sender-validated', () => {
   assert.match(main, /onOverlay\('glide:overlay-pause'/);
   // overlay channels are the ONLY onOverlay registrations
   assert.equal((main.match(/onOverlay\('glide:/g) || []).length, 2);
+  // area selector channels are the ONLY onArea registrations, sender-checked
+  assert.equal((main.match(/onArea\('glide:/g) || []).length, 2);
+  assert.match(main, /event\.sender === areaWin\.webContents/);
+  assert.match(main, /frameIsAppFile\(event\.senderFrame, 'area-selector\.html'\)/);
 });
 
 test('main: navigation, window-open, permission, display-media guards', () => {

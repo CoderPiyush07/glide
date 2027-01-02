@@ -11,6 +11,7 @@ const Presets = window.GlidePresets;
 const Aud = window.GlideAudioTracks;
 const ClipSegs = window.GlideClipSegments;
 const Tracks = window.GlideTracks;
+const Area = window.GlideArea;
 const Perf = window.GlidePerf;
 const Report = window.GlideReport;
 const $ = (id) => document.getElementById(id);
@@ -187,6 +188,7 @@ const state = {
   // v0.13 timeline view (not in snapshots: view-only) + loop playback
   tlZoom: 1, loopOn: false, loopRange: null,
   tracks: Tracks.defaultTracks(), flashClipId: null,
+  areaClip: null, // {width,height,cameraOn,zoomOn} for Area + Facecam clips
 };
 const DEFAULT_CAPTION = 'record once, look polished';
 // ---- v0.5 snapshot / reset / undo model ----
@@ -4802,6 +4804,7 @@ async function importVideoFile(file, extraCount) {
     return false;
   }
   if (state.exporting) { setStatus('Wait for the export to finish before importing a video.'); return false; }
+  pendingAreaClip = null; state.areaClip = null;
   if (typeof recorder !== 'undefined' && recorder && recorder.state === 'recording') {
     setStatus('Stop the recording before importing a video.');
     return false;
@@ -5235,7 +5238,9 @@ async function openRecordSheet() {
   sources.forEach((s) => {
     const el = document.createElement('div');
     el.className = 'source';
-    el.innerHTML = '<img alt=""><div class="name"></div>';
+    el.dataset.sourceId = s.id;
+    el.dataset.search = String(s.name || '').toLowerCase();
+    el.innerHTML = '<img alt=""><div class="name"></div><div class="kind"></div>';
     const thumb = el.querySelector('img');
     if (typeof s.thumbnail === 'string' &&
         (/^data:image\/(?:png|jpeg|gif|webp|bmp);base64,[A-Za-z0-9+/]+={0,2}$/.test(s.thumbnail) ||
@@ -5243,6 +5248,9 @@ async function openRecordSheet() {
       thumb.src = s.thumbnail;
     }
     el.querySelector('.name').textContent = String(s.name || 'Source').slice(0, 200);
+    el.querySelector('.kind').textContent =
+      String(s.id || '').startsWith('screen') ? 'Screen' : 'Window';
+    el.title = String(s.name || 'Source');
     el.addEventListener('click', () => {
       document.querySelectorAll('.source').forEach((x) => x.classList.toggle('sel', x === el));
       selectedSource = s;
@@ -5250,13 +5258,20 @@ async function openRecordSheet() {
         displays.find((d) => d.primary) || displays[0];
       recDisplayBounds = disp ? disp.bounds : null;
       selectedIsPrimaryScreen = String(s.id || '').startsWith('screen') && !!(disp && disp.primary);
-      $('recordStart').disabled = false;
+      if (recordMode === 'area') onAreaSourcePicked(s);
+      else $('recordStart').disabled = false;
     });
     grid.appendChild(el);
   });
-  // Pre-select first screen.
-  const firstScreen = sources.findIndex((s) => String(s.id || '').startsWith('screen'));
-  if (firstScreen >= 0) grid.children[firstScreen].click();
+  // Standard mode pre-selects the first screen. Area mode never does:
+  // the user must explicitly pick the window/screen (e.g. Ableton).
+  if (recordMode !== 'area') {
+    const firstScreen = sources.findIndex((s) => String(s.id || '').startsWith('screen'));
+    if (firstScreen >= 0) grid.children[firstScreen].click();
+  } else {
+    areaSel = null;
+    syncAreaStart();
+  }
   if (IS_LINUX && info.session === 'wayland') {
     // Portal picker chooses the source at Start; bounds default to the
     // primary display for cursor mapping (no cursor samples on Wayland).
@@ -5269,18 +5284,592 @@ async function openRecordSheet() {
   } else {
     $('recordNote').textContent = sources.length ? '' : 'No screens found.';
   }
+  if (recordMode === 'area') syncAreaStart();
 }
 $('recordBtn').addEventListener('click', () => {
   if (recorder && (recorder.state === 'recording' || recorder.state === 'paused')) stopRecording();
   else openRecordSheet();
 });
-$('recordCancel').addEventListener('click', () => { stopMicMeter(); $('recordSheet').classList.add('hidden'); });
+$('recordCancel').addEventListener('click', () => { stopMicMeter(); stopAreaPreview(true); $('recordSheet').classList.add('hidden'); });
+
+
+// ---------- Area + Facecam mode ----------
+// Separate mode inside the Record sheet. Standard recording above/below is
+// untouched: this path composites the selected crop (+ optional facecam)
+// onto a canvas at 30fps and records that canvas with one mixed audio
+// track, so pause/resume/stop and A/V sync ride the same MediaRecorder.
+let recordMode = 'standard'; // 'standard' | 'area'
+let areaSel = null; // {sourceId, sourceName, kind, frac, whole, display?, rect?}
+let areaScreenStream = null, areaCamStream = null, areaStreamSourceId = null;
+let areaScreenVideo = null, areaCamVideo = null;
+let areaPreviewRaf = 0, areaCamWarning = null, areaMicWarning = null;
+let pendingAreaClip = null; // {width,height,cameraOn,zoomOn} for finishCommon
+let areaDrawTimer = null;
+let areaPreset = '9:16', areaRatio = 0.5; // orientation + facecam share
+let areaZoom = { scale: 1, target: 1, focus: { x: 0.5, y: 0.5 }, holdUntil: 0, wasDown: false, lastPoll: 0 };
+
+function areaCameraOn() { return !!($('camOn') && $('camOn').checked); }
+function setRecordMode(mode) {
+  recordMode = mode;
+  $('modeStandard').classList.toggle('sel', mode === 'standard');
+  $('modeArea').classList.toggle('sel', mode === 'area');
+  $('areaPanel').classList.toggle('hidden', mode !== 'area');
+  $('areaSteps').classList.toggle('hidden', mode !== 'area');
+  $('areaZoomToggle').classList.toggle('hidden', mode !== 'area');
+  $('camOnLabel').textContent = mode === 'area' ? 'Facecam' : 'Webcam bubble (optional)';
+  $('sysAudioLabel').textContent = mode === 'area' ? 'PC sound' : 'System audio';
+  if (mode === 'area') {
+    $('recordSheetSub').textContent = 'Area + Facecam: 1) pick a window (for example Ableton) or a screen, 2) select an area inside it or record the whole window, 3) record. Pick orientation 9:16, 16:9 or 1:1 and drag the middle bar to resize facecam vs screen (screen never stretched or cut). Camera off exports the exact area shape. Zoom-ins are optional and only in this mode. Ctrl+Shift+R starts, Ctrl+Shift+P pauses, Ctrl+Shift+S stops.';
+    // No auto-picked first screen/window in this mode.
+    selectedSource = null; areaSel = null;
+    document.querySelectorAll('.source').forEach((x) => x.classList.remove('sel'));
+    stopAreaPreview(true);
+    syncAreaStart();
+  } else {
+    $('recordSheetSub').textContent = IS_LINUX
+      ? 'Linux recording uses Chromium capture (portal picker on Wayland, source grid on X11).'
+      : 'Full screen uses native capture (cursor-free frames, smoothed cursor drawn by Glide). Window capture records the real cursor only — never two cursors. Pause anytime with the overlay pill or Ctrl+Shift+P; paused time is cut from the recording.';
+    stopAreaPreview(true);
+    if (!selectedSource) {
+      const first = document.querySelector('.source');
+      const firstScreen = [...document.querySelectorAll('.source')]
+        .find((x) => String(x.dataset.sourceId || '').startsWith('screen'));
+      if (firstScreen) firstScreen.click(); else if (first) first.click();
+    }
+    $('recordStart').disabled = !selectedSource;
+  }
+  syncCamSelectRow();
+}
+function shortSourceName(name) {
+  let n = String(name || 'window').trim();
+  // "Ableton Live 12 Suite - My Project" -> "Ableton Live 12 Suite"
+  if (n.length > 24 && n.includes(' - ')) n = n.split(' - ')[0].trim();
+  return n.length > 26 ? n.slice(0, 25) + '…' : n;
+}
+function areaKind() {
+  return selectedSource ? Area.sourceKind(selectedSource.id) : null;
+}
+function syncAreaStart() {
+  // Wayland portal: source is chosen in the system picker at Start, so
+  // an area cannot be pre-selected. Say so; standard recording still works.
+  if (selectedSource && selectedSource.id === 'portal') {
+    $('recordStart').disabled = true;
+    $('areaSelectBtn').disabled = true;
+    $('areaWholeBtn').disabled = true;
+    $('areaInfo').textContent = 'Area + Facecam needs a window/screen Glide can list first — on Wayland the system picker only runs at Start, so use Standard recording here, or an X11 session for Area mode.';
+    return;
+  }
+  const picked = !!selectedSource;
+  const ready = !!(picked && areaSel && areaSel.sourceId === selectedSource.id);
+  $('recordStart').disabled = !ready;
+  const kind = areaKind();
+  const name = picked ? shortSourceName(selectedSource.name) : '';
+  const selBtn = $('areaSelectBtn'), wholeBtn = $('areaWholeBtn');
+  selBtn.disabled = !picked;
+  wholeBtn.disabled = !picked;
+  selBtn.textContent = !picked ? 'Select area'
+    : kind === 'window' ? `Select area inside ${name}` : `Select area on ${name}`;
+  wholeBtn.textContent = !picked ? 'Record whole window'
+    : kind === 'window' ? `Record whole ${name} window` : 'Record whole screen';
+  // Step indicator
+  const st = (id, cls) => { const e = $(id); if (e) e.className = 'area-step' + cls; };
+  st('areaStep1', picked ? ' done' : ' active');
+  st('areaStep2', ready ? ' done' : picked ? ' active' : '');
+  st('areaStep3', ready ? ' active' : '');
+  if (recordMode !== 'area') return;
+  if (!picked) {
+    $('areaInfo').textContent = 'Step 1: click the window you want above (for example Ableton), or a screen. Nothing is picked for you.';
+    $('areaStage').classList.add('hidden');
+  } else if (!ready) {
+    $('areaInfo').textContent = kind === 'window'
+      ? `Step 2: drag a box over the part of ${name} you want in the live preview below, or press "Record whole ${name} window".`
+      : `Step 2: press "Select area on ${name}" and drag a box, or record the whole screen.`;
+  }
+}
+function onAreaSourcePicked(source) {
+  areaSel = null;
+  stopAreaPreview(true);
+  $('areaStageBox').classList.add('hidden');
+  syncAreaStart();
+  if (areaKind() === 'window') startAreaStage();
+  else $('areaStage').classList.add('hidden');
+}
+// Live window preview to drag the crop inside (window sources only).
+async function startAreaStage() {
+  if (recordMode !== 'area' || areaKind() !== 'window') return;
+  $('areaStage').classList.remove('hidden');
+  try {
+    await ensureAreaStreams();
+    const v = $('areaStageVideo');
+    if (areaScreenStream && v.srcObject !== areaScreenStream) {
+      v.srcObject = areaScreenStream;
+    }
+    v.play().catch(() => {});
+    $('areaStage').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  } catch (e) {
+    $('areaInfo').textContent = 'Could not preview that window: ' + e.message +
+      ' — try Refresh and pick it again.';
+  }
+}
+function setAreaFrac(frac, whole) {
+  if (!selectedSource) return;
+  areaSel = { sourceId: selectedSource.id, sourceName: selectedSource.name,
+    kind: areaKind(), frac: Area.clampFrac(frac), whole: !!whole,
+    display: areaSel && areaSel.sourceId === selectedSource.id ? areaSel.display : null,
+    rect: areaSel && areaSel.sourceId === selectedSource.id ? areaSel.rect : null };
+  const pct = (v) => Math.round(v * 100) + '%';
+  $('areaInfo').textContent = whole
+    ? `Whole ${areaSel.kind === 'window' ? shortSourceName(areaSel.sourceName) + ' window' : 'screen'} selected. Step 3: check the layout preview, then Start recording.`
+    : `Area selected inside ${shortSourceName(areaSel.sourceName)} (${pct(areaSel.frac.width)} × ${pct(areaSel.frac.height)} of the ${areaSel.kind}). Drag again to change it, then Start recording.`;
+  syncAreaStart();
+  startAreaPreview();
+}
+function stopAreaPreview(stopStreams) {
+  cancelAnimationFrame(areaPreviewRaf); areaPreviewRaf = 0;
+  if (stopStreams) {
+    [areaScreenStream, areaCamStream].forEach((s) => s && s.getTracks().forEach((t) => t.stop()));
+    areaScreenStream = null; areaCamStream = null; areaStreamSourceId = null;
+  }
+}
+function areaVideoEl(stream) {
+  const v = document.createElement('video');
+  v.muted = true; v.playsInline = true; v.srcObject = stream;
+  v.play().catch(() => {});
+  return v;
+}
+let areaStreamsPromise = null;
+function ensureAreaStreams() {
+  if (!areaStreamsPromise) {
+    areaStreamsPromise = ensureAreaStreamsInner()
+      .finally(() => { areaStreamsPromise = null; });
+  }
+  return areaStreamsPromise;
+}
+async function ensureAreaStreamsInner() {
+  // Screen stream for live preview; reused for recording so what you
+  // preview is what records. Audio is added at record time.
+  if (areaScreenStream && areaStreamSourceId !== selectedSource.id) {
+    areaScreenStream.getTracks().forEach((t) => t.stop());
+    areaScreenStream = null;
+  }
+  if (!areaScreenStream || !areaScreenStream.getVideoTracks().some((t) => t.readyState === 'live')) {
+    await window.glideAPI.setCapture({ sourceId: selectedSource.id, systemAudio: false });
+    areaScreenStream = await navigator.mediaDevices.getDisplayMedia({
+      video: { cursor: 'never', frameRate: { ideal: 30, max: 30 } }, audio: false,
+    });
+    areaScreenVideo = areaVideoEl(areaScreenStream);
+    areaStreamSourceId = selectedSource.id;
+  }
+  areaCamWarning = null;
+  if (areaCameraOn()) {
+    if (!areaCamStream || !areaCamStream.getVideoTracks().some((t) => t.readyState === 'live')) {
+      const deviceId = selectedCamId();
+      const constraints = (id) => ({ audio: false, video: id
+        ? { deviceId: { exact: id }, width: { ideal: 1280 }, height: { ideal: 720 } }
+        : { width: { ideal: 1280 }, height: { ideal: 720 } } });
+      try {
+        try { areaCamStream = await navigator.mediaDevices.getUserMedia(constraints(deviceId)); }
+        catch (e) {
+          if (deviceId && (e.name === 'OverconstrainedError' || e.name === 'NotFoundError')) {
+            areaCamStream = await navigator.mediaDevices.getUserMedia(constraints(''));
+          } else throw e;
+        }
+        areaCamVideo = areaVideoEl(areaCamStream);
+        refreshCameraDevices();
+      } catch (e) {
+        areaCamStream = null; areaCamVideo = null;
+        areaCamWarning = 'Camera unavailable or blocked — recording will continue screen-only (exact area shape). Check camera permission / pick another camera.';
+      }
+    }
+  } else if (areaCamStream) {
+    areaCamStream.getTracks().forEach((t) => t.stop());
+    areaCamStream = null; areaCamVideo = null;
+  }
+}
+function currentAreaCrop() {
+  if (!areaSel || !areaScreenVideo || !areaScreenVideo.videoWidth) return null;
+  // Crop is a fraction of the captured frame itself: for a window that
+  // frame IS the window, so coordinates are relative to the window and
+  // display scaling/position cannot shift the crop.
+  return Area.fracCrop(areaSel.frac,
+    areaScreenVideo.videoWidth, areaScreenVideo.videoHeight);
+}
+// Draw one composited frame. Screen content is contain-fit (never cut);
+// facecam cover-fills the top half. Zoom scales only the screen source.
+function drawAreaFrame(ctx, W, H, crop, cameraOn) {
+  ctx.fillStyle = '#101013'; ctx.fillRect(0, 0, W, H);
+  if (!crop || !areaScreenVideo || areaScreenVideo.readyState < 2) return;
+  const src = Area.zoomSourceRect(crop, areaZoom.focus, areaZoom.scale);
+  if (cameraOn && areaCamVideo && areaCamVideo.readyState >= 2) {
+    const layout = Area.layout(crop, areaPreset, areaRatio);
+    const sx = W / layout.canvas.width, sy = H / layout.canvas.height;
+    const face = Area.coverCrop(areaCamVideo.videoWidth, areaCamVideo.videoHeight, layout.faceBox);
+    ctx.drawImage(areaCamVideo, face.x, face.y, face.width, face.height,
+      layout.faceBox.x * sx, layout.faceBox.y * sy,
+      layout.faceBox.width * sx, layout.faceBox.height * sy);
+    const d = layout.screenDest;
+    ctx.drawImage(areaScreenVideo, src.x, src.y, src.width, src.height,
+      d.x * sx, d.y * sy, d.width * sx, d.height * sy);
+  } else {
+    ctx.drawImage(areaScreenVideo, src.x, src.y, src.width, src.height, 0, 0, W, H);
+  }
+}
+function syncAreaDivider(cameraOn) {
+  const div = $('areaDivider'), canvas = $('areaPreview');
+  if (!div || !canvas) return;
+  div.classList.toggle('hidden', !cameraOn);
+  if (!cameraOn) return;
+  const axis = (Area.PRESETS[areaPreset] || {}).axis || 'y';
+  div.className = axis === 'x' ? 'vertical' : 'horizontal';
+  if (axis === 'x') { div.style.left = (areaRatio * 100) + '%'; div.style.top = ''; }
+  else { div.style.top = (areaRatio * 100) + '%'; div.style.left = ''; }
+}
+async function startAreaPreview() {
+  if (recordMode !== 'area' || !areaSel || !selectedSource) return;
+  try {
+    await ensureAreaStreams();
+  } catch (e) {
+    $('areaPreviewNote').textContent = 'Could not start screen preview: ' + e.message +
+      ' — you can still press Start recording and Glide will retry.';
+    return;
+  }
+  const canvas = $('areaPreview');
+  const tick = () => {
+    if (recordMode !== 'area' || $('recordSheet').classList.contains('hidden')) return;
+    const crop = currentAreaCrop();
+    const cameraOn = areaCameraOn() && !!areaCamStream;
+    if (crop) {
+      const out = Area.outputSize(crop, cameraOn, areaPreset);
+      const scale = Math.min(300 / out.width, 300 / out.height);
+      canvas.width = Math.max(2, Math.round(out.width * scale));
+      canvas.height = Math.max(2, Math.round(out.height * scale));
+      canvas.style.width = canvas.width + 'px';
+      canvas.style.height = canvas.height + 'px';
+      syncAreaDivider(cameraOn);
+      drawAreaFrame(canvas.getContext('2d'), canvas.width, canvas.height, crop, cameraOn);
+      $('areaPreviewNote').textContent = (areaCamWarning || '') +
+        ` Output ${out.width}×${out.height} · 30 fps` +
+        (cameraOn ? ` · ${areaPreset}, drag middle bar to resize` : ' · exact area, no empty space') +
+        ($('areaZoomOn').checked ? ' · zoom-ins on' : ' · zoom-ins off');
+    }
+    areaPreviewRaf = requestAnimationFrame(tick);
+  };
+  cancelAnimationFrame(areaPreviewRaf);
+  tick();
+}
+document.querySelectorAll('[data-area-preset]').forEach((b) => {
+  b.addEventListener('click', () => {
+    areaPreset = b.dataset.areaPreset;
+    document.querySelectorAll('[data-area-preset]').forEach((x) =>
+      x.classList.toggle('sel', x === b));
+    if (areaSel) startAreaPreview();
+  });
+});
+(() => {
+  const div = $('areaDivider');
+  if (!div) return;
+  div.addEventListener('pointerdown', (e) => {
+    e.preventDefault(); div.setPointerCapture(e.pointerId);
+    const move = (ev) => {
+      const r = $('areaPreview').getBoundingClientRect();
+      const axis = (Area.PRESETS[areaPreset] || {}).axis || 'y';
+      areaRatio = Area.clampRatio(axis === 'x'
+        ? (ev.clientX - r.left) / r.width
+        : (ev.clientY - r.top) / r.height);
+      syncAreaDivider(true);
+    };
+    const up = () => {
+      div.removeEventListener('pointermove', move);
+      div.removeEventListener('pointerup', up);
+    };
+    div.addEventListener('pointermove', move);
+    div.addEventListener('pointerup', up);
+  });
+})();
+async function selectArea() {
+  if (!selectedSource) {
+    $('areaInfo').textContent = 'Step 1 first: click a window or screen above.';
+    return;
+  }
+  if (areaKind() === 'window') {
+    // Drag inside the live window preview in the sheet.
+    await startAreaStage();
+    $('areaStage').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    $('areaInfo').textContent =
+      `Drag a box over the part of ${shortSourceName(selectedSource.name)} you want, in the preview below.`;
+    return;
+  }
+  const disp = sheetDisplays.find((d) => d.id === String(selectedSource.displayId)) ||
+    sheetDisplays.find((d) => d.primary) || sheetDisplays[0];
+  stopAreaPreview(true); // selector must not be captured / streams restart clean
+  const result = await window.glideAPI.areaSelect(disp ? disp.id : null);
+  if (!result) { $('areaInfo').textContent = 'Area selection cancelled.'; syncAreaStart(); return; }
+  recDisplayBounds = result.display.bounds;
+  areaSel = { sourceId: selectedSource.id, sourceName: selectedSource.name,
+    kind: 'screen', whole: false, display: result.display, rect: result.rect,
+    frac: Area.rectToFrac(result.rect, result.display.bounds.width,
+      result.display.bounds.height) };
+  $('areaInfo').textContent = `Area ${result.rect.width}×${result.rect.height} on ${result.display.primary ? 'primary' : 'secondary'} display (${Math.round(result.display.scaleFactor * 100)}% scaling). Step 3: check the layout, then Start recording.`;
+  syncAreaStart();
+  startAreaPreview();
+}
+async function startAreaRecording() {
+  if (!areaSel || !selectedSource) { setStatus('Select an area first.'); return; }
+  if (state.exporting) { setStatus('Wait for the export to finish before recording.'); return; }
+  $('recordSheet').classList.add('hidden');
+  stopMicMeter(); stopAreaPreview(false); pause();
+  if ($('countdownOn').checked) {
+    const go = await runCountdown();
+    if (!go) { setStatus('Recording cancelled during countdown.'); stopAreaPreview(true); return; }
+  }
+  const wantMic = $('micOn').checked, wantSys = $('sysAudioOn').checked;
+  const zoomOn = $('areaZoomOn').checked;
+  try { await ensureAreaStreams(); }
+  catch (e) { setStatus('Could not start capture: ' + e.message); return; }
+  // Wait briefly for first frames so crop uses real capture size.
+  for (let i = 0; i < 40 && !(areaScreenVideo && areaScreenVideo.videoWidth); i++) {
+    await new Promise((r) => setTimeout(r, 50));
+  }
+  const crop = currentAreaCrop();
+  if (!crop) { setStatus('Screen capture produced no frames — nothing recorded.'); return; }
+  const cameraOn = areaCameraOn() && !!areaCamStream;
+  const out = Area.outputSize(crop, cameraOn, areaPreset);
+  state.srcW = out.width; state.srcH = out.height;
+  setCursorMode('single'); // real cursor is in the captured area; draw no second
+
+  // One mixed audio track on one clock = A/V sync through pause/resume.
+  const audioTracks = [];
+  pendingAudioSources = [];
+  micStream = null; areaMicWarning = null;
+  if (wantMic) {
+    try {
+      micStream = await getMicStream();
+      audioTracks.push(...micStream.getAudioTracks());
+      if (micStream.getAudioTracks().length) pendingAudioSources.push('mic');
+    } catch (e) {
+      areaMicWarning = 'Microphone unavailable or blocked — recording without mic. Screen recording continues.';
+    }
+  }
+  sysAudioStream = null;
+  if (wantSys && !IS_LINUX) {
+    try {
+      await window.glideAPI.setCapture({ sourceId: selectedSource.id, systemAudio: true });
+      sysAudioStream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true });
+      audioTracks.push(...sysAudioStream.getAudioTracks());
+      if (sysAudioStream.getAudioTracks().length) pendingAudioSources.push('system');
+    } catch (e) { sysAudioStream = null; }
+  }
+
+  const canvas = document.createElement('canvas');
+  canvas.width = out.width; canvas.height = out.height;
+  const ctx = canvas.getContext('2d');
+  areaZoom = { scale: 1, target: 1, focus: { x: 0.5, y: 0.5 }, holdUntil: 0, wasDown: false, lastPoll: 0 };
+  // captureStream(0) + requestFrame per draw: a static screen would
+  // otherwise be deduped into sparse frames and compressed duration.
+  const stream = canvas.captureStream(0);
+  const canvasTrack = stream.getVideoTracks()[0];
+  if (audioTracks.length) {
+    audioCtx = new AudioContext();
+    const dest = audioCtx.createMediaStreamDestination();
+    audioTracks.forEach((t) => audioCtx.createMediaStreamSource(new MediaStream([t])).connect(dest));
+    dest.stream.getAudioTracks().forEach((t) => stream.addTrack(t));
+  }
+  recStream = stream;
+  recMode = 'area';
+  pendingAreaClip = { width: out.width, height: out.height, cameraOn, zoomOn, preset: areaPreset, ratio: areaRatio };
+  recChunks = []; camChunks = []; camRecorder = null;
+  camWarning = areaCamWarning;
+  recorder = new MediaRecorder(stream, {
+    mimeType: pickMime(['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm']) || undefined,
+    videoBitsPerSecond: Math.min(20_000_000, Math.max(4_000_000, Math.round(out.width * out.height * 30 * 0.14))),
+  });
+  recorder.ondataavailable = (e) => e.data.size && recChunks.push(e.data);
+  recorder.onstop = finishAreaRecording;
+
+  const trackInfo = await window.glideAPI.trackStart();
+  trackStartEpoch = trackInfo.startedAt || Date.now();
+  recStartEpoch = Date.now();
+  timingOffsetMs = recStartEpoch - trackStartEpoch;
+  recorder.onstart = () => {
+    recStartEpoch = Date.now();
+    timingOffsetMs = recStartEpoch - trackStartEpoch;
+    pauseClock = PauseClock.createPauseClock(recStartEpoch);
+    recPaused = false;
+  };
+  // Compositing loop at display rate; canvas stream samples it at 30fps.
+  const drawLoop = () => {
+    if (recMode !== 'area' || !recorder || recorder.state === 'inactive') return;
+    if (!recPaused) {
+      if (zoomOn && window.glideAPI.cursorPoint &&
+          performance.now() - areaZoom.lastPoll > 50) {
+        areaZoom.lastPoll = performance.now();
+        window.glideAPI.cursorPoint().then((p) => {
+          // Screen areas map the global cursor exactly. A window's
+          // on-screen bounds are not exposed by desktopCapturer, so
+          // window zoom-ins focus the crop centre on click.
+          const f = areaSel.display && areaSel.rect
+            ? Area.cursorFocus(p, areaSel.display, areaSel.rect)
+            : { x: 0.5, y: 0.5 };
+          if (f && p.down && !areaZoom.wasDown) {
+            areaZoom.focus = f; areaZoom.target = 1.6;
+            areaZoom.holdUntil = performance.now() + 1800;
+          } else if (f && areaZoom.target > 1) {
+            areaZoom.focus = { x: areaZoom.focus.x + (f.x - areaZoom.focus.x) * 0.2,
+              y: areaZoom.focus.y + (f.y - areaZoom.focus.y) * 0.2 };
+            if (p.down) areaZoom.holdUntil = performance.now() + 1800;
+          }
+          areaZoom.wasDown = !!p.down;
+        }).catch(() => {});
+      }
+      if (zoomOn && areaZoom.target > 1 && performance.now() > areaZoom.holdUntil) {
+        areaZoom.target = 1;
+      }
+      areaZoom.scale += (areaZoom.target - areaZoom.scale) * 0.12;
+      if (Math.abs(areaZoom.target - areaZoom.scale) < 0.005) areaZoom.scale = areaZoom.target;
+      drawAreaFrame(ctx, out.width, out.height, crop, cameraOn);
+      if (canvasTrack && canvasTrack.requestFrame) canvasTrack.requestFrame();
+    }
+  };
+  drawAreaFrame(ctx, out.width, out.height, crop, cameraOn);
+  if (window.glideAPI.setThrottling) window.glideAPI.setThrottling(false).catch(() => {});
+  recorder.start(250);
+  areaDrawTimer = setInterval(drawLoop, 33);
+  setRecordBtn(true); updateBusy();
+  $('recStatus').classList.remove('hidden');
+  $('exportBtn').disabled = true;
+  showRecordingOverlay(!!micStream);
+  recTimerInt = setInterval(() => { $('recTimer').textContent = fmtTime(pauseClock ? pauseClock.elapsedMs() : Date.now() - recStartEpoch); }, 250);
+  setStatus(`Recording area ${out.width}×${out.height} at 30 fps${cameraOn ? ' with facecam on top' : ' (screen only)'}${zoomOn ? ', zoom-ins on' : ', zoom-ins off'}. Selection border is closed and cannot appear in the video. Ctrl+Shift+P pauses, Ctrl+Shift+S stops.` +
+    (areaMicWarning ? ' ' + areaMicWarning : '') + (areaCamWarning && areaCameraOn() ? ' ' + areaCamWarning : ''));
+  if ($('minimizeOn').checked) window.glideAPI.minimize();
+}
+async function finishAreaRecording() {
+  clearInterval(areaDrawTimer); areaDrawTimer = null;
+  if (window.glideAPI.setThrottling) window.glideAPI.setThrottling(true).catch(() => {});
+  hideRecordingOverlay();
+  clearInterval(recTimerInt);
+  const elapsed = pauseClock ? pauseClock.elapsedMs() : Date.now() - recStartEpoch;
+  const track = await window.glideAPI.trackStop();
+  [areaScreenStream, areaCamStream, micStream, sysAudioStream]
+    .forEach((s) => s && s.getTracks().forEach((t) => t.stop()));
+  areaScreenStream = null; areaCamStream = null; sysAudioStream = null; areaStreamSourceId = null;
+  if (audioCtx) audioCtx.close().catch(() => {});
+  window.glideAPI.restore();
+  setRecordBtn(false); updateBusy();
+  $('recStatus').classList.add('hidden');
+  $('exportBtn').disabled = false;
+  const blob = new Blob(recChunks, { type: 'video/webm' });
+  state.mediaPaths = { clip: null, cam: null, audio: null, music: null, voiceover: null };
+  state.mediaBlobs = { clip: blob, cam: null, audio: null, music: null, voiceover: null };
+  state.mediaExts = { clip: 'webm', cam: 'webm', audio: 'webm', music: 'mp3', voiceover: 'webm' };
+  setElementSource(srcVideo, blob);
+  state.hasCam = false; // facecam is baked into the clip, no bubble track
+  releaseElementSource(camVideo);
+  releaseElementSource(audioEl);
+  state.hasAudio = false;
+  state.audioBlob = blob;
+  const clip = pendingAreaClip;
+  finishCommon(track, elapsed,
+    `Mode: Area + Facecam (${clip ? clip.width + '×' + clip.height : ''}, 30 fps${clip && clip.cameraOn ? ', facecam baked in' : ', exact area'}${clip && clip.zoomOn ? ', zoom-ins baked into screen section' : ', zoom-ins off'}) · real cursor in recording, Glide draws no second cursor`);
+}
+$('modeStandard').addEventListener('click', () => setRecordMode('standard'));
+$('modeArea').addEventListener('click', () => setRecordMode('area'));
+$('areaSelectBtn').addEventListener('click', selectArea);
+$('areaWholeBtn').addEventListener('click', () => {
+  if (!selectedSource) return;
+  $('areaStageBox').classList.add('hidden');
+  setAreaFrac({ x: 0, y: 0, width: 1, height: 1 }, true);
+});
+$('sourceRefresh').addEventListener('click', () => openRecordSheet());
+$('sourceFilter').addEventListener('input', (e) => {
+  const q = e.target.value.trim().toLowerCase();
+  document.querySelectorAll('.source').forEach((el) => {
+    el.style.display = !q || (el.dataset.search || '').includes(q) ? '' : 'none';
+  });
+});
+// Drag crop inside the live window preview.
+(function initAreaStageDrag() {
+  const frame = $('areaStageFrame'), box = $('areaStageBox'), label = $('areaStageLabel');
+  let drag = null; // {kind, sx, sy, startFrac}
+  const fracAt = (e) => {
+    const r = frame.getBoundingClientRect();
+    return { x: Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)),
+      y: Math.min(1, Math.max(0, (e.clientY - r.top) / r.height)) };
+  };
+  const paint = (f) => {
+    box.classList.remove('hidden');
+    box.style.left = f.x * 100 + '%'; box.style.top = f.y * 100 + '%';
+    box.style.width = f.width * 100 + '%'; box.style.height = f.height * 100 + '%';
+    const vw = areaScreenVideo ? areaScreenVideo.videoWidth : 0;
+    const vh = areaScreenVideo ? areaScreenVideo.videoHeight : 0;
+    label.textContent = vw ? Math.round(f.width * vw) + ' × ' + Math.round(f.height * vh)
+      : Math.round(f.width * 100) + '% × ' + Math.round(f.height * 100) + '%';
+    label.style.top = f.y < 0.08 ? '6px' : '-24px';
+  };
+  frame.addEventListener('pointerdown', (e) => {
+    if (recordMode !== 'area' || areaKind() !== 'window') return;
+    const p = fracAt(e);
+    const cur = areaSel && areaSel.sourceId === selectedSource.id && !areaSel.whole
+      ? areaSel.frac : null;
+    if (e.target.id === 'areaStageHandle' && cur) {
+      drag = { kind: 'resize', sx: p.x, sy: p.y, start: { ...cur } };
+    } else if (cur && p.x >= cur.x && p.x <= cur.x + cur.width &&
+               p.y >= cur.y && p.y <= cur.y + cur.height) {
+      drag = { kind: 'move', sx: p.x, sy: p.y, start: { ...cur } };
+    } else {
+      drag = { kind: 'new', sx: p.x, sy: p.y, start: null };
+      paint({ x: p.x, y: p.y, width: 0.02, height: 0.02 });
+    }
+    frame.setPointerCapture(e.pointerId);
+    e.preventDefault();
+  });
+  frame.addEventListener('pointermove', (e) => {
+    if (!drag) return;
+    const p = fracAt(e), dx = p.x - drag.sx, dy = p.y - drag.sy;
+    let f;
+    if (drag.kind === 'new') {
+      f = { x: Math.min(drag.sx, p.x), y: Math.min(drag.sy, p.y),
+        width: Math.abs(dx), height: Math.abs(dy) };
+    } else if (drag.kind === 'move') {
+      f = { ...drag.start, x: drag.start.x + dx, y: drag.start.y + dy };
+    } else {
+      f = { ...drag.start, width: drag.start.width + dx, height: drag.start.height + dy };
+    }
+    drag.frac = Area.clampFrac(f);
+    paint(drag.frac);
+  });
+  frame.addEventListener('pointerup', () => {
+    if (!drag) return;
+    const f = drag.frac;
+    drag = null;
+    if (f && f.width >= 0.03 && f.height >= 0.03) { paint(f); setAreaFrac(f, false); }
+    else if (areaSel && !areaSel.whole) paint(areaSel.frac);
+    else box.classList.add('hidden');
+  });
+})();
+if ($('camOn')) $('camOn').addEventListener('change', () => {
+  if (recordMode === 'area' && areaSel) { stopAreaPreview(false); startAreaPreview(); }
+});
+if ($('camSelect')) $('camSelect').addEventListener('change', () => {
+  if (recordMode === 'area' && areaSel && areaCameraOn()) {
+    if (areaCamStream) areaCamStream.getTracks().forEach((t) => t.stop());
+    areaCamStream = null; startAreaPreview();
+  }
+});
+if (window.glideAPI.onStartRecording) window.glideAPI.onStartRecording(() => {
+  if (recorder && (recorder.state === 'recording' || recorder.state === 'paused')) return;
+  if ($('recordSheet').classList.contains('hidden')) return;
+  if (recordMode === 'area') { if (areaSel) startAreaRecording(); }
+  else if (selectedSource) startRecording();
+});
 
 function pickMime(candidates) {
   return candidates.find((m) => window.MediaRecorder && MediaRecorder.isTypeSupported(m)) || '';
 }
 
 async function startRecording() {
+  if (recordMode === 'area') return startAreaRecording();
+  pendingAreaClip = null; state.areaClip = null;
   if (!selectedSource) return;
   if (state.exporting) { setStatus('Wait for the export to finish before recording.'); return; }
   $('recordSheet').classList.add('hidden');
@@ -5715,6 +6304,17 @@ function finishCommon(track, elapsed, modeNote) {
   applyDefaultSettings(); // auto-made timeline + defaults = Reset target
   const recPreset = applyDefaultPreset();
   state.captionsOn = recPreset ? state.captionsOn : keepCaptionsOn; state.captionAuto = keepCaptionAuto; // user caption prefs survive
+  if (pendingAreaClip) {
+    // Area clip is already composited: editor must show/export it exact —
+    // no padding, no background, no bubble, no second zoom/cursor layer.
+    state.areaClip = pendingAreaClip; pendingAreaClip = null;
+    state.format = state.areaClip.cameraOn ? '9:16' : (state.areaClip.width >= state.areaClip.height ? '16:9' : '9:16');
+    state.padding = 0; state.bgKind = 'none'; state.shadow = 0; state.radius = 0;
+    state.zoomOn = false; state.cursorShow = false; state.faceOn = false;
+    state.rippleOn = false; state.trailOn = false; state.clickSoundOn = false;
+    state.exportQuality = '1080'; state.exportFps = 30; state.exportKind = 'video';
+    state.clicks = []; state.samplesRaw = [];
+  } else state.areaClip = null;
   state.trimStart = 0; state.trimEnd = elapsed;
   state.manualZooms = []; state.excludedClicks = new Set(); state.zoomOverrides = new Map();
   state.speedSegments = []; state.selectedSpeedSeg = null; state.selectedZoom = null;
@@ -5740,7 +6340,9 @@ function finishCommon(track, elapsed, modeNote) {
   const cursorNote = modeNote || (state.cursorMode === 'native'
     ? 'Mode: native capture · smoothed cursor drawn by Glide'
     : 'Mode: single-cursor · real cursor in recording, Glide draws no second cursor');
-  setStatus(`Recorded ${fmtTime(elapsed)} · ${clickNote} · cursor/video offset calibrated ${timingOffsetMs}ms · ${cursorNote}.${camWarning && !state.hasCam ? ' ' + camWarning : ''} Press play — zooms are already placed.`);
+  setStatus(state.areaClip
+    ? `Recorded ${fmtTime(elapsed)} · ${cursorNote}. Press play to preview, then Export for MP4.`
+    : `Recorded ${fmtTime(elapsed)} · ${clickNote} · cursor/video offset calibrated ${timingOffsetMs}ms · ${cursorNote}.${camWarning && !state.hasCam ? ' ' + camWarning : ''} Press play — zooms are already placed.`);
   play();
   refreshCaptionAudioInfo().then((info) => maybeAutoGenerateCaptions('recording', info));
 }
@@ -5779,7 +6381,9 @@ async function exportVideo(opts) {
   const fps = (opts && opts.fps) || state.exportFps;
   const gifFps = state.gifFps, gifWidth = state.gifWidth;
   const prevW = canvas.width, prevH = canvas.height;
-  const dims = XOpts.exportDimensions(state.format, quality, state.srcW, state.srcH);
+  const dims = (!gif && state.areaClip)
+    ? { width: state.areaClip.width, height: state.areaClip.height }
+    : XOpts.exportDimensions(state.format, quality, state.srcW, state.srcH);
   if (gif) {
     const gd = XOpts.gifDimensions(state.format, gifWidth);
     canvas.width = gd.width; canvas.height = gd.height;
@@ -7573,6 +8177,9 @@ window.__glide = { state, seek, rebuildMotion, resetTimeline, render, importVide
   addUserTrack, deleteUserTrack, toggleTrackProp, renderTracks, renderAllLanes, sanitizeSnapshot, sanitizeSamples, clipSegAtPlayhead, perfStats, applyPreviewSize,
   effectiveLoopRange, setCaptionPosition, setCamPosition, currentCaptionPosition, currentCamPosition,
   refreshCameraDevices, startCamRecorder, fileUrl,
+  setRecordMode, startAreaRecording,
+  setAreaSel: (sel) => { areaSel = sel; syncAreaStart(); startAreaPreview(); },
+  get recordMode() { return recordMode; }, get areaSel() { return areaSel; },
   renderUpdateState, checkForUpdatesManual, installUpdateFromUi,
   get updateUiState() { return updateUiState; },
   get lastCaptionRect() { return lastCaptionRect; }, get lastCamBubble() { return lastCamBubble; },
@@ -7732,6 +8339,10 @@ if (params.get('shot')) {
   if (params.get('shotHelp')) openHelp();
   if (params.get('shotReport')) openReport();
   if (params.get('shotProject')) $('projectMenu').classList.remove('hidden');
+  if (params.get('shotArea')) {
+    $('recordSheet').classList.remove('hidden'); setRecordMode('area');
+    $('camOn').checked = true; syncCamSelectRow();
+  }
   if (params.get('shotRecord')) {
     if (GLIDE_PLATFORM === 'linux') openRecordSheet();
     else { $('recordSheet').classList.remove('hidden'); refreshMicDevices(); }

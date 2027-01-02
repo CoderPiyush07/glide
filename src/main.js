@@ -27,6 +27,8 @@ const zlib = require('zlib');
 
 let win = null;
 let overlayWin = null;
+let areaWin = null; // Area + Facecam selector overlay (one display)
+let areaSelectResolve = null;
 let overlayState = null; // { startedAt, micOn } while recording
 let captureChoice = { sourceId: null, systemAudio: false };
 let lastCaptureSources = []; // DesktopCapturerSource objects from glide:sources
@@ -181,6 +183,11 @@ function isOverlaySender(event) {
     event.sender === overlayWin.webContents &&
     frameIsAppFile(event.senderFrame, 'overlay.html'));
 }
+function isAreaSender(event) {
+  return !!(areaWin && !areaWin.isDestroyed() && event &&
+    event.sender === areaWin.webContents &&
+    frameIsAppFile(event.senderFrame, 'area-selector.html'));
+}
 function handleMain(channel, fn) {
   ipcMain.handle(channel, (event, ...args) => {
     if (!isMainSender(event)) {
@@ -203,6 +210,15 @@ function onOverlay(channel, fn) {
   ipcMain.on(channel, (event, ...args) => {
     if (!isOverlaySender(event)) {
       console.error(`[glide] blocked IPC ${channel} from non-overlay sender`);
+      return;
+    }
+    fn(event, ...args);
+  });
+}
+function onArea(channel, fn) {
+  ipcMain.on(channel, (event, ...args) => {
+    if (!isAreaSender(event)) {
+      console.error(`[glide] blocked IPC ${channel} from non-area sender`);
       return;
     }
     fn(event, ...args);
@@ -766,6 +782,56 @@ function hideOverlay() {
   return { ok: true };
 }
 
+// ---- Area + Facecam selector: transparent fullscreen window on ONE
+// display. It is closed before recording starts, so its border can never
+// appear in the video. Resolves {rect (DIP in display), display} or null.
+function closeAreaSelector(result) {
+  const resolve = areaSelectResolve;
+  areaSelectResolve = null;
+  if (areaWin && !areaWin.isDestroyed()) areaWin.destroy();
+  areaWin = null;
+  if (win && !win.isDestroyed()) { win.restore(); win.focus(); }
+  if (resolve) resolve(result || null);
+}
+function openAreaSelector(displayId) {
+  if (areaWin && !areaWin.isDestroyed()) return Promise.resolve(null);
+  const displays = screen.getAllDisplays();
+  const disp = displays.find((d) => String(d.id) === String(displayId)) ||
+    screen.getPrimaryDisplay();
+  return new Promise((resolve) => {
+    areaSelectResolve = resolve;
+    areaWin = new BrowserWindow({
+      x: disp.bounds.x, y: disp.bounds.y,
+      width: disp.bounds.width, height: disp.bounds.height,
+      frame: false, transparent: true, resizable: false, movable: false,
+      minimizable: false, maximizable: false, skipTaskbar: true,
+      alwaysOnTop: true, hasShadow: false, show: false,
+      title: 'Select area',
+      webPreferences: {
+        preload: path.join(__dirname, 'preload-area.js'),
+        contextIsolation: true, nodeIntegration: false, sandbox: true,
+        webSecurity: true, allowRunningInsecureContent: false,
+      },
+    });
+    guardWebContents(areaWin.webContents, 'area-selector.html', 'area-selector');
+    areaWin.setAlwaysOnTop(true, 'screen-saver');
+    areaWin.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+    areaWin.loadFile(path.join(__dirname, 'area-selector.html'));
+    areaWin.once('ready-to-show', () => {
+      if (areaWin && !areaWin.isDestroyed()) { areaWin.show(); areaWin.focus(); }
+    });
+    areaWin.on('closed', () => {
+      areaWin = null;
+      if (areaSelectResolve) { const r = areaSelectResolve; areaSelectResolve = null; r(null); }
+    });
+    // Stash chosen display for the confirm handler.
+    areaWin.__glideDisplay = {
+      id: String(disp.id), bounds: disp.bounds, scaleFactor: disp.scaleFactor,
+      primary: disp.id === screen.getPrimaryDisplay().id,
+    };
+  });
+}
+
 function createWindow() {
   win = new BrowserWindow({
     width: 1280, height: 840, minWidth: 980, minHeight: 640,
@@ -820,7 +886,7 @@ function createWindow() {
   const exportArg = process.argv.find((a) => a.startsWith('--export-test='));
   const query = {};
   if (pendingOpenPath) query.openProject = '1';
-  if (shotArg) { query.shot = '1'; if (process.argv.includes('--shot-zoom')) query.shotZoom = '1'; if (process.argv.includes('--shot-camera')) query.shotCamera = '1'; if (process.argv.includes('--shot-timeline')) query.shotTimeline = '1'; if (process.argv.includes('--shot-drop')) query.shotDrop = '1'; if (process.argv.includes('--shot-captions')) query.shotCaptions = '1'; if (process.argv.includes('--shot-settings')) query.shotSettings = '1'; if (process.argv.includes('--shot-help')) query.shotHelp = '1'; if (process.argv.includes('--shot-project')) query.shotProject = '1'; if (process.argv.includes('--shot-caption-audio')) query.shotCaptionAudio = '1'; if (process.argv.includes('--shot-caption-error')) query.shotCaptionError = '1'; if (process.argv.includes('--shot-record')) query.shotRecord = '1'; if (process.argv.includes('--shot-export-opts')) query.shotExportOpts = '1'; if (process.argv.includes('--shot-export-dialog')) query.shotExportDialog = '1'; if (process.argv.includes('--shot-model-download')) query.shotModelDownload = '1'; if (process.argv.includes('--shot-caption-loading')) query.shotCaptionLoading = '1'; if (process.argv.includes('--shot-report')) query.shotReport = '1'; if (process.argv.includes('--shot-audio')) query.shotAudio = '1'; }
+  if (shotArg) { query.shot = '1'; if (process.argv.includes('--shot-zoom')) query.shotZoom = '1'; if (process.argv.includes('--shot-camera')) query.shotCamera = '1'; if (process.argv.includes('--shot-timeline')) query.shotTimeline = '1'; if (process.argv.includes('--shot-drop')) query.shotDrop = '1'; if (process.argv.includes('--shot-captions')) query.shotCaptions = '1'; if (process.argv.includes('--shot-settings')) query.shotSettings = '1'; if (process.argv.includes('--shot-help')) query.shotHelp = '1'; if (process.argv.includes('--shot-project')) query.shotProject = '1'; if (process.argv.includes('--shot-caption-audio')) query.shotCaptionAudio = '1'; if (process.argv.includes('--shot-caption-error')) query.shotCaptionError = '1'; if (process.argv.includes('--shot-record')) query.shotRecord = '1'; if (process.argv.includes('--shot-area')) query.shotArea = '1'; if (process.argv.includes('--shot-export-opts')) query.shotExportOpts = '1'; if (process.argv.includes('--shot-export-dialog')) query.shotExportDialog = '1'; if (process.argv.includes('--shot-model-download')) query.shotModelDownload = '1'; if (process.argv.includes('--shot-caption-loading')) query.shotCaptionLoading = '1'; if (process.argv.includes('--shot-report')) query.shotReport = '1'; if (process.argv.includes('--shot-audio')) query.shotAudio = '1'; }
   if (exportArg) { query.exportTest = '1'; query.exportPath = exportTestPath;
     const q = process.argv.find((a) => a.startsWith('--export-quality='));
     const f = process.argv.find((a) => a.startsWith('--export-fps='));
@@ -928,6 +994,83 @@ function createWindow() {
       })();
     });
     setTimeout(() => { console.error('record smoke timeout'); app.exit(2); }, 90000);
+  }
+  // Area + Facecam smoke (argv-only): select a synthetic area on the
+  // primary display, record camera-off, land in editor, export, report.
+  const areaSmokeArg = process.argv.find((a) => a.startsWith('--area-smoke='));
+  if (areaSmokeArg) {
+    const out = areaSmokeArg.split('=')[1];
+    win.webContents.once('did-finish-load', () => {
+      const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+      const js = (code) => win.webContents.executeJavaScript(code, true);
+      (async () => {
+        let result = { ok: false, error: 'not run' };
+        try {
+          await sleep(2500);
+          await js(`(() => {
+            const discard = [...document.querySelectorAll('button')]
+              .find((b) => b.textContent.trim() === 'Discard draft');
+            if (discard && discard.offsetParent !== null) discard.click();
+            for (const id of ['micOn','camOn','sysAudioOn','minimizeOn','countdownOn','areaZoomOn']) {
+              const el = document.getElementById(id); if (el) el.checked = false;
+            }
+            if (${process.argv.includes('--area-smoke-cam')}) document.getElementById('camOn').checked = true;
+            document.getElementById('recordBtn').click();
+            return true;
+          })()`);
+          for (let i = 0; i < 120; i++) {
+            await sleep(250);
+            if (await js(`!document.getElementById('recordStart').disabled`)) break;
+          }
+          await js(`(async () => {
+            window.__glide.setRecordMode('area');
+            const displays = await window.glideAPI.displays();
+            const d = displays.find((x) => x.primary) || displays[0];
+            window.__glide.setAreaSel({ rect: { x: 100, y: 80, width: 800, height: 450 }, display: d });
+            return true;
+          })()`);
+          await sleep(6000); // live preview stream
+          const previewNote = await js(`document.getElementById('areaPreviewNote').textContent`);
+          await js(`document.getElementById('recordStart').click(); true`);
+          const polls = [];
+          for (let i = 0; i < 10; i++) {
+            await sleep(500);
+            polls.push(await js(`document.getElementById('recTimer').textContent + '|' + document.getElementById('status').textContent.slice(0,60)`));
+          }
+          const during = await js(`document.getElementById('status').textContent`);
+          var areaPolls = polls;
+          await js(`document.getElementById('recordBtn').click(); true`);
+          let status = '', docName = '';
+          for (let i = 0; i < 60; i++) {
+            await sleep(500);
+            status = await js(`document.getElementById('status').textContent`);
+            docName = await js(`document.getElementById('docName').textContent`);
+            if (docName === 'My recording') break;
+          }
+          const clip = await js(`JSON.stringify(window.__glide.state.areaClip)`);
+          let exportStatus = '';
+          if (docName === 'My recording') {
+            await sleep(1500);
+            await js(`document.getElementById('exportBtn').click(); true`);
+            await sleep(600);
+            await js(`document.getElementById('exportDialogConfirm').click(); true`);
+            for (let i = 0; i < 90; i++) {
+              await sleep(1000);
+              exportStatus = await js(`document.getElementById('status').textContent`);
+              if (/Exported|Export failed/i.test(exportStatus)) break;
+            }
+          }
+          result = { ok: docName === 'My recording' && /^Recording area/.test(during) &&
+              /Exported/.test(exportStatus),
+            previewNote, during, status, exportStatus, docName, clip, polls: areaPolls };
+          const img = await win.webContents.capturePage();
+          fs.writeFileSync(out, img.toPNG());
+        } catch (e) { result = { ok: false, error: e.message }; }
+        console.log('AREA_SMOKE_RESULT', JSON.stringify(result).slice(0, 2000));
+        app.exit(result.ok ? 0 : 3);
+      })();
+    });
+    setTimeout(() => { console.error('area smoke timeout'); app.exit(2); }, 120000);
   }
 }
 
@@ -1183,6 +1326,10 @@ app.whenReady().then(() => {
   }));
   handleMain('glide:track-stop', () => stopTracking());
   handleMain('glide:minimize', () => { if (win) win.minimize(); return true; });
+  handleMain('glide:set-throttling', (_e, on) => {
+    if (win && !win.isDestroyed()) win.webContents.setBackgroundThrottling(!!on);
+    return true;
+  });
   handleMain('glide:win-maximize-toggle', () => {
     if (!win) return false;
     if (win.isMaximized()) win.unmaximize(); else win.maximize();
@@ -1218,6 +1365,33 @@ app.whenReady().then(() => {
       overlayWin.webContents.send('glide:overlay-state', overlayState);
     }
     return { ok: true };
+  });
+  // Area + Facecam: open selector on the chosen display; rect comes back
+  // in DIP relative to that display. Validate + clamp in main.
+  handleMain('glide:area-select', (_e, displayId) =>
+    openAreaSelector(displayId).catch(() => null));
+  onArea('glide:area-confirm', (event, rect) => {
+    const disp = areaWin.__glideDisplay;
+    const num = (v) => (Number.isFinite(v) ? v : NaN);
+    let r = { x: num(rect && rect.x), y: num(rect && rect.y),
+      width: num(rect && rect.width), height: num(rect && rect.height) };
+    if ([r.x, r.y, r.width, r.height].some((v) => !Number.isFinite(v)) ||
+        r.width < 64 || r.height < 64) { closeAreaSelector(null); return; }
+    r.x = Math.min(Math.max(0, Math.round(r.x)), disp.bounds.width - 64);
+    r.y = Math.min(Math.max(0, Math.round(r.y)), disp.bounds.height - 64);
+    r.width = Math.min(Math.round(r.width), disp.bounds.width - r.x);
+    r.height = Math.min(Math.round(r.height), disp.bounds.height - r.y);
+    closeAreaSelector({ rect: r, display: disp });
+  });
+  onArea('glide:area-cancel', () => {
+    closeAreaSelector(null);
+  });
+  // Live cursor for Area-mode zoom-ins (global DIP + mouse-down state).
+  handleMain('glide:cursor-point', () => {
+    const p = screen.getCursorScreenPoint();
+    let down = false;
+    if (getAsyncKeyState) { try { down = (getAsyncKeyState(0x01) & 0x8000) !== 0; } catch (_) {} }
+    return { x: p.x, y: p.y, down };
   });
   handleMain('glide:set-busy', (_e, reason) => {
     busyReason = reason ? plainText(reason, 300) : null;
@@ -1796,6 +1970,12 @@ app.whenReady().then(() => {
   });
   globalShortcut.register('CommandOrControl+Shift+P', () => {
     if (win && !win.isDestroyed()) win.webContents.send('glide:pause-recording');
+  });
+  // Ctrl+Shift+R starts recording from the open Record sheet (Area mode
+  // needs an area selected first; renderer decides). No existing Glide
+  // shortcut uses R, so this does not clash.
+  globalShortcut.register('CommandOrControl+Shift+R', () => {
+    if (win && !win.isDestroyed()) win.webContents.send('glide:start-recording');
   });
 
   createWindow();

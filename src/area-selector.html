@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Select area</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; overflow: hidden; background: rgba(8,8,12,.28);
+    font-family: 'Segoe UI', system-ui, sans-serif; user-select: none; cursor: crosshair; }
+  #hint { position: fixed; top: 18px; left: 50%; transform: translateX(-50%);
+    background: rgba(16,16,20,.88); color: #fff; border: 1px solid rgba(255,255,255,.16);
+    border-radius: 99px; padding: 8px 16px; font-size: 13px; font-weight: 600;
+    box-shadow: 0 10px 32px rgba(0,0,0,.45); pointer-events: none; white-space: nowrap; }
+  #hint b { color: #a78bfa; }
+  #box { position: fixed; display: none; border: 2px solid #7c5cff;
+    background: rgba(124,92,255,.08); box-shadow: 0 0 0 9999px rgba(8,8,12,.35);
+    cursor: move; }
+  #label { position: absolute; left: 0; top: -30px; background: #7c5cff; color: #fff;
+    font-size: 12px; font-weight: 700; padding: 3px 9px; border-radius: 6px;
+    white-space: nowrap; pointer-events: none; }
+  .handle { position: absolute; width: 14px; height: 14px; background: #fff;
+    border: 2px solid #7c5cff; border-radius: 4px; }
+  .h-nw { left: -8px; top: -8px; cursor: nwse-resize; }
+  .h-n  { left: calc(50% - 7px); top: -8px; cursor: ns-resize; }
+  .h-ne { right: -8px; top: -8px; cursor: nesw-resize; }
+  .h-e  { right: -8px; top: calc(50% - 7px); cursor: ew-resize; }
+  .h-se { right: -8px; bottom: -8px; cursor: nwse-resize; }
+  .h-s  { left: calc(50% - 7px); bottom: -8px; cursor: ns-resize; }
+  .h-sw { left: -8px; bottom: -8px; cursor: nesw-resize; }
+  .h-w  { left: -8px; top: calc(50% - 7px); cursor: ew-resize; }
+  #bar { position: fixed; display: none; gap: 8px; }
+  #bar button { border: 0; cursor: pointer; font-family: inherit; height: 34px;
+    padding: 0 16px; border-radius: 99px; font-size: 13px; font-weight: 700;
+    background: rgba(255,255,255,.14); color: #fff; backdrop-filter: blur(10px); }
+  #bar button.primary { background: #7c5cff; }
+  #bar button:hover { filter: brightness(1.15); }
+</style>
+</head>
+<body>
+<div id="hint">Drag to select the area to record · <b>Enter</b> confirm · <b>Esc</b> cancel</div>
+<div id="box"><div id="label"></div></div>
+<div id="bar">
+  <button id="cancelBtn" type="button">Cancel</button>
+  <button id="okBtn" class="primary" type="button">Use this area</button>
+</div>
+<script src="area-record.js"></script>
+<script src="area-selector.js"></script>
+</body>
+</html>

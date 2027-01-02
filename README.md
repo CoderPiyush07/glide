@@ -34,6 +34,7 @@ Glide is not a 1:1 clone of anything. It covers the core recording-and-polish fl
 ## Core Features
 
 - Record your full screen or a single window, with microphone, system audio and an optional webcam bubble.
+- **Area + Facecam** — pick a window (like Ableton), select just the part you want, add your facecam, choose 9:16 / 16:9 / 1:1 and drag the middle bar to resize facecam vs screen. Camera off records the exact area only.
 - Native capture records **without the real cursor** and logs your clicks, so Glide redraws one smoothed cursor — never two.
 - Auto-zoom springs into every click and back out. Every zoom is an editable timeline block: drag, resize, retime, delete.
 - **English captions** with TinyASR running fully on your PC (CPU), word-level timing, styled and draggable. First use downloads the ~35 MB English pack; after that it's offline.
