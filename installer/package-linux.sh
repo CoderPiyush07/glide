@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Package the Linux spike AppImage (x64) into release/.
-# Step 1 only: editor/import/captions/export; recording is stubbed
-# until the PipeWire portal step (docs/linux-spike.md). The file
+# Package the Linux beta AppImage (x64) into release/.
+# Recording: portal picker on Wayland, source grid on X11
+# (docs/linux-spike.md). The file
 # whitelist + exclusions live in package.json build.files and mirror
 # installer/package-win.sh — internal test/preview folders and the
 # Windows capture helper must never ship.

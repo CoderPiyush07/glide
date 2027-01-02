@@ -46,6 +46,44 @@ const X11_RECORD_MESSAGE =
   'No recording pill on Linux (it would appear in the recording) — stop from ' +
   'Glide or Ctrl+Shift+S.';
 
+// Linux beta copy pass: no Windows-only wording on Linux, visible
+// beta label. Windows copy in index.html is untouched.
+function applyPlatformCopy() {
+  if (!IS_LINUX) return;
+  const logo = document.querySelector('.logo');
+  if (logo && !document.getElementById('betaBadge')) {
+    const badge = document.createElement('span');
+    badge.id = 'betaBadge';
+    badge.className = 'beta-badge';
+    badge.textContent = 'Linux beta';
+    logo.appendChild(badge);
+  }
+  const helpSub = $('helpSub');
+  if (helpSub) helpSub.textContent =
+    'Linux beta: record via the system picker on Wayland or the source grid ' +
+    'on X11. The real cursor is recorded — Glide draws no second cursor, and ' +
+    'the smoothed redrawn cursor is Windows-only for now. Or drag an MP4, ' +
+    'WebM or MOV anywhere onto Glide to edit it. Exports save to ' +
+    'Videos/Glide Exports; the folder icon opens it.';
+  const helpStop = $('helpStopRow');
+  if (helpStop) helpStop.textContent =
+    'Stop recording (no recording pill on Linux — it would appear in the ' +
+    'recording — so stop from the Glide window; Ctrl+Shift+S may not fire ' +
+    'on Wayland compositors)';
+  const cursorNote = $('cursorStyleNote');
+  if (cursorNote) cursorNote.textContent =
+    'Style + auto-hide apply to Glide\'s drawn cursor (demo). Linux ' +
+    'recordings keep the real cursor; the smoothed redrawn cursor is ' +
+    'Windows-only for now.';
+  const osLabel = $('reportOsLabel');
+  if (osLabel && osLabel.firstChild) osLabel.firstChild.textContent = 'OS version\n        ';
+  const clearBtn = document.querySelector('[data-report-clear="reportWindowsVersion"]');
+  if (clearBtn) {
+    clearBtn.title = 'Remove OS version from the report';
+    clearBtn.setAttribute('aria-label', 'Remove OS version from the report');
+  }
+}
+
 // 23 wallpaper gradients for the Frame panel grid (first = reference purple).
 const BGS = [
   ['#7b2ff7', '#e040a0', '#5b2ee5'], ['#bcd8e8', '#40566b', '#1d2733'],
@@ -7390,10 +7428,13 @@ function renderUpdateState(s) {
   const cur = s.currentVersion || '?';
   const latest = s.latestVersion || null;
   const portable = s.installKind !== 'installed';
+  const linuxManual = IS_LINUX || s.installKind === 'linux';
   const busy = ['checking', 'downloading', 'installing'].includes(s.status);
   if ($('updateVersionNote')) {
     $('updateVersionNote').textContent =
-      `Glide v${cur} · ${portable ? 'portable build' : 'installed build'} — checks GitHub (CoderPiyush07/glide) for updates on launch.`;
+      linuxManual
+        ? `Glide v${cur} · Linux beta — checks GitHub (CoderPiyush07/glide) on launch; updates are manual downloads, Glide never installs anything itself.`
+        : `Glide v${cur} · ${portable ? 'portable build' : 'installed build'} — checks GitHub (CoderPiyush07/glide) for updates on launch.`;
   }
   let note = '';
   if (s.status === 'checking') note = 'Checking GitHub for updates…';
@@ -7401,7 +7442,9 @@ function renderUpdateState(s) {
     note = `You're on the latest version (v${cur}).` +
       (s.checkedAt ? ` Checked ${new Date(s.checkedAt).toLocaleTimeString()}.` : '');
   } else if (s.status === 'available') {
-    note = s.error || (portable
+    note = s.error || (linuxManual
+      ? `Glide v${latest} is available for Linux. Update now opens the GitHub release page — download the new AppImage there and replace the old file.`
+      : portable
       ? `Glide v${latest} is available. This portable build updates from the GitHub release page — Update now opens it. ${UPDATE_SMARTSCREEN_NOTE}`
       : `Glide v${latest} is available. Update now downloads the installer, then Glide closes and the installer opens — settings, projects and caption models are kept. ${UPDATE_SMARTSCREEN_NOTE}`);
   } else if (s.status === 'downloading') {
@@ -7422,7 +7465,7 @@ function renderUpdateState(s) {
     $('updateSettingsNowBtn').textContent = s.status === 'downloading'
       ? `Downloading… ${s.progress == null ? 0 : s.progress}%`
       : s.status === 'installing' ? 'Opening installer…'
-      : portable ? 'Update now (opens release page)' : 'Update now';
+      : (portable || linuxManual) ? 'Update now (opens release page)' : 'Update now';
   }
   const banner = $('updateBanner');
   if (banner) {
@@ -7482,7 +7525,9 @@ async function installUpdateFromUi() {
   }));
   if (res && res.state) renderUpdateState(res.state);
   if (res && res.ok && res.openedReleasePage) {
-    setStatus(`Opened the Glide v${res.latestVersion} release page on GitHub — download the new portable build there.`);
+    setStatus(IS_LINUX
+      ? `Opened the Glide v${res.latestVersion} release page on GitHub — download the new AppImage there.`
+      : `Opened the Glide v${res.latestVersion} release page on GitHub — download the new portable build there.`);
   } else if (res && res.ok && res.installing) {
     setStatus(`Glide v${res.latestVersion} installer is opening — Glide will close now. ${UPDATE_SMARTSCREEN_NOTE}`);
   } else if (res && !res.ok) {
@@ -7532,6 +7577,7 @@ window.__glide = { state, seek, rebuildMotion, resetTimeline, render, importVide
   get updateUiState() { return updateUiState; },
   get lastCaptionRect() { return lastCaptionRect; }, get lastCamBubble() { return lastCamBubble; },
   get camWarning() { return camWarning; }, get voiceEls() { return voiceEls; }, get musicEl() { return musicEl; } };
+applyPlatformCopy();
 wireAudioPanel(); wireTimelineView(); wirePositionDrag(); wirePositionControls();
 if ($('lightweightMode')) {
   $('lightweightMode').value = lightweightOverride;

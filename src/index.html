@@ -239,7 +239,7 @@
       </div>
       <label class="toggle"><input type="checkbox" id="cursorAutoHide" checked> Auto-hide when still</label>
       <div class="slider"><div class="slider-row"><span class="slider-label">Hide after</span><span class="slider-val" id="cursorHideDelayVal">2.0s</span></div><input type="range" id="cursorHideDelay" min="0.5" max="6" step="0.1" value="2" aria-label="Cursor auto-hide delay"></div>
-      <span class="note">Style + auto-hide apply to Glide's drawn cursor (native full-screen/demo). Window capture keeps the real Windows cursor.</span>
+      <span class="note" id="cursorStyleNote">Style + auto-hide apply to Glide's drawn cursor (native full-screen/demo). Window capture keeps the real Windows cursor.</span>
       <div class="panel-head sub-head"><span>CLICK SOUND</span></div>
       <label class="toggle"><input type="checkbox" id="clickSoundOn"> Click sounds</label>
       <div class="chip-row" id="clickSoundStyleRow">
@@ -637,13 +637,13 @@
 <div id="helpSheet" class="sheet hidden" role="dialog" aria-label="Help and keyboard shortcuts">
   <div class="sheet-card help-card">
     <div class="sheet-title">Help</div>
-    <div class="sheet-sub">Record full screen for native capture (one smooth cursor drawn by Glide). Window capture keeps the real cursor only — never two. Or drag an MP4, WebM or MOV anywhere onto Glide to edit it. Exports save to Videos/Glide Exports; the folder icon opens it.</div>
+    <div class="sheet-sub" id="helpSub">Record full screen for native capture (one smooth cursor drawn by Glide). Window capture keeps the real cursor only — never two. Or drag an MP4, WebM or MOV anywhere onto Glide to edit it. Exports save to Videos/Glide Exports; the folder icon opens it.</div>
     <div class="help-grid">
       <span><kbd>Space</kbd></span><span>Play / pause</span>
       <span><kbd>←</kbd> / <kbd>→</kbd></span><span>Step one frame (Shift = 10 frames)</span>
       <span><kbd>L</kbd></span><span>Loop playback — trim range, or the selected block's range</span>
       <span><kbd>Ctrl+wheel</kbd></span><span>Zoom the timeline around the cursor; wheel pans when zoomed, Fit resets</span>
-      <span><kbd>Ctrl+Shift+S</kbd></span><span>Stop recording (works while minimized, or use the overlay pill at the top of the screen — it is not captured in the recording)</span>
+      <span><kbd>Ctrl+Shift+S</kbd></span><span id="helpStopRow">Stop recording (works while minimized, or use the overlay pill at the top of the screen — it is not captured in the recording)</span>
       <span><kbd>Ctrl+Shift+P</kbd></span><span>Pause / resume recording (paused time is cut out)</span>
       <span><kbd>Ctrl+S</kbd> / <kbd>Ctrl+O</kbd> / <kbd>Ctrl+N</kbd></span><span>Save / open / new project (.glide file, media copied beside it; autosave draft every 15s)</span>
       <span><kbd>F</kbd></span><span>Fullscreen preview (Esc exits)</span>
@@ -681,7 +681,7 @@
       <div class="report-system-grid">
         <label class="field-label">Glide version
           <span class="report-sys-row"><input type="text" id="reportAppVersion" class="text-input" maxlength="40"><button type="button" class="report-sys-clear" data-report-clear="reportAppVersion" title="Remove Glide version from the report" aria-label="Remove Glide version from the report"><span class="icon" data-icon="x" data-icon-size="13"></span></button></span></label>
-        <label class="field-label">Windows version
+        <label class="field-label" id="reportOsLabel">Windows version
           <span class="report-sys-row"><input type="text" id="reportWindowsVersion" class="text-input" maxlength="120"><button type="button" class="report-sys-clear" data-report-clear="reportWindowsVersion" title="Remove Windows version from the report" aria-label="Remove Windows version from the report"><span class="icon" data-icon="x" data-icon-size="13"></span></button></span></label>
         <label class="field-label">GPU
           <span class="report-sys-row"><input type="text" id="reportGpu" class="text-input" maxlength="200" placeholder="Not detected — type it or leave blank"><button type="button" class="report-sys-clear" data-report-clear="reportGpu" title="Remove GPU from the report" aria-label="Remove GPU from the report"><span class="icon" data-icon="x" data-icon-size="13"></span></button></span></label>

@@ -5,7 +5,7 @@ labels: bug
 ---
 
 **Glide version:**
-**Windows version:**
+**OS version (Windows, or Linux distro + desktop + Wayland/X11):**
 
 **What happened:**
 

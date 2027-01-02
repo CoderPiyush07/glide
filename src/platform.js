@@ -23,7 +23,9 @@ const RECORDING_STUB_MESSAGE =
 const VOICE_CLEANUP_MESSAGE =
   'Voice Cleanup is not available on this platform yet.';
 const UPDATE_MANUAL_MESSAGE =
-  'Auto-update is Windows-only for now — get Linux builds from the GitHub releases page.';
+  'Linux beta updates are manual — Glide checks GitHub and links you to ' +
+  'the release page; it never installs anything itself.';
+const LINUX_BETA_LABEL = 'Linux beta';
 const WAYLAND_RECORD_MESSAGE =
   'On Wayland, your system shows the screen/window picker when you start — ' +
   'Glide cannot list sources itself. The real cursor is recorded (Glide draws ' +
@@ -62,6 +64,7 @@ function capabilities(platform, env) {
       systemAudio: 'loopback',
       voiceCleanup: true,
       autoUpdate: 'installer',
+      beta: false,
       fileAssociation: 'installer',
     };
   }
@@ -91,7 +94,8 @@ function capabilities(platform, env) {
       // systems; renderer picks one if present, else says so plainly.
       systemAudio: 'monitor-device',
       voiceCleanup: true,
-      autoUpdate: 'manual',
+      autoUpdate: 'check-only',
+      beta: true,
       fileAssociation: 'desktop-entry-pending',
     };
   }
@@ -110,6 +114,7 @@ function capabilities(platform, env) {
     systemAudio: 'none',
     voiceCleanup: false,
     autoUpdate: 'manual',
+    beta: false,
     fileAssociation: 'none',
   };
 }
@@ -130,6 +135,7 @@ module.exports = {
   RECORDING_STUB_MESSAGE,
   VOICE_CLEANUP_MESSAGE,
   UPDATE_MANUAL_MESSAGE,
+  LINUX_BETA_LABEL,
   WAYLAND_RECORD_MESSAGE,
   X11_RECORD_MESSAGE,
 };

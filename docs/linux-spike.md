@@ -260,3 +260,33 @@ KDE or X11 tester), copy pass (help modal / report form Windows
 wording), update-check-only flow decision, and Piyush's separate go
 for merging `linux-spike` and attaching a beta AppImage to a
 pre-release. None of that is started.
+
+## Linux beta (v0.22.0-beta.1)
+
+Piyush approved executing the beta plan on 2027-01-02. Shape:
+GitHub **pre-release** `v0.22.0-beta.1`, AppImage asset only, so
+Windows "latest" and the Windows auto-updater stay on v0.21.1
+(the updater uses `/releases/latest`, which excludes pre-releases,
+and `parseRelease` rejects prerelease payloads outright — covered
+by tests). `package.json` version is `0.22.0-beta.1`: existing
+Windows installs never see it, stable `0.22.0` will sort above it,
+and a future Windows build from main must bump to the stable
+version before release, as usual.
+
+Beta changes on top of step 2:
+- Copy pass: in-app "Linux beta" badge; help modal, cursor note and
+  report form ("OS version") carry no Windows-only wording on Linux.
+- Update flow is **check-only** on Linux: launch/manual check lists
+  GitHub releases, finds the newest valid AppImage asset, and the
+  banner links to the release page. Glide downloads/installs
+  nothing itself on Linux. Windows installer auto-update unchanged.
+- Tester checklist issue template
+  (`.github/ISSUE_TEMPLATE/linux_beta.md`, 9 points above) plus a
+  pinned "Linux beta testers wanted" issue.
+- Website/README download claims deliberately untouched until the
+  beta proves out on real desktops.
+
+Success bar: at least two real-desktop reports (one GNOME Wayland,
+one KDE/X11). Park rule: no testers in ~2 weeks or portal recording
+fundamentally broken on major desktops → say so in the issue and
+refocus on Windows.

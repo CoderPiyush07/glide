@@ -8,6 +8,12 @@
 
 const UPDATE_REPO = 'CoderPiyush07/glide';
 const UPDATE_API_URL = `https://api.github.com/repos/${UPDATE_REPO}/releases/latest`;
+// Linux beta check-only flow lists releases (pre-releases included)
+// and looks for an AppImage asset. The Windows installer flow above
+// only ever uses /releases/latest, which excludes pre-releases, and
+// parseRelease rejects prerelease payloads — a Linux beta pre-release
+// can never trigger a Windows user's updater.
+const UPDATE_LIST_API_URL = `https://api.github.com/repos/${UPDATE_REPO}/releases?per_page=20`;
 const UPDATE_RELEASES_URL = `https://github.com/${UPDATE_REPO}/releases`;
 // Marker file the NSIS installer writes beside Glide.exe (installer/glide.nsi).
 // The portable zip never contains it, so its absence means portable.
@@ -185,6 +191,72 @@ function parseRelease(payload, currentVersion) {
   };
 }
 
+const LINUX_ASSET_NAME_RE = /^Glide-(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)-linux-x64\.AppImage$/;
+
+// Only https://github.com/CoderPiyush07/glide/releases/download/<tag>/
+// Glide-<version>-linux-x64.AppImage — optionally pinned to one name.
+function isValidLinuxAssetUrl(value, expectedName) {
+  const u = strictGithubUrl(value,
+    /^\/CoderPiyush07\/glide\/releases\/download\/[^/]+\/Glide-[^/]+-linux-x64\.AppImage$/);
+  if (!u) return false;
+  const name = u.pathname.split('/').pop();
+  if (!LINUX_ASSET_NAME_RE.test(name)) return false;
+  if (expectedName !== undefined && name !== expectedName) return false;
+  return true;
+}
+
+// Parse a GitHub releases-list payload for the Linux check-only flow:
+// newest non-draft release carrying a valid AppImage asset whose
+// embedded version matches its tag. Pre-releases count (the Linux
+// beta ships as one); drafts never do. Returns the same shape as
+// parseRelease so main/renderer share the state rendering.
+function parseLinuxReleases(payload, currentVersion) {
+  if (!Array.isArray(payload)) {
+    throw updateError('check', 'GitHub returned an unexpected response (not a release list).');
+  }
+  if (!parseVersion(currentVersion)) {
+    throw updateError('check', `Glide's own version (${String(currentVersion).slice(0, 40)}) is unrecognised.`);
+  }
+  let best = null;
+  for (const rel of payload) {
+    if (!rel || typeof rel !== 'object' || rel.draft) continue;
+    const tag = typeof rel.tag_name === 'string' ? rel.tag_name.trim() : '';
+    const ver = parseVersion(tag);
+    if (!ver) continue;
+    const assets = Array.isArray(rel.assets) ? rel.assets : [];
+    for (const a of assets) {
+      if (!a || typeof a !== 'object') continue;
+      const name = typeof a.name === 'string' ? a.name : '';
+      const m = LINUX_ASSET_NAME_RE.exec(name);
+      if (!m || compareVersions(m[1], ver.text) !== 0) continue;
+      if (a.state !== undefined && a.state !== 'uploaded') continue;
+      const size = Number(a.size);
+      if (!Number.isSafeInteger(size) || size <= 0 || size > MAX_INSTALLER_BYTES) continue;
+      if (!isValidLinuxAssetUrl(a.browser_download_url, name)) continue;
+      if (!best || compareVersions(ver.text, best.latestVersion) > 0) {
+        best = {
+          eligible: true,
+          updateAvailable: isUpdateAvailable(currentVersion, ver.text),
+          currentVersion: parseVersion(currentVersion).text,
+          latestVersion: ver.text,
+          tag,
+          prerelease: !!rel.prerelease,
+          releaseUrl: isValidReleasePageUrl(rel.html_url)
+            ? rel.html_url
+            : `${UPDATE_RELEASES_URL}/tag/${encodeURIComponent(tag)}`,
+          asset: { name, size, url: a.browser_download_url, version: m[1] },
+          publishedAt: typeof rel.published_at === 'string' ? rel.published_at : null,
+        };
+      }
+    }
+  }
+  if (!best) {
+    return { eligible: false, updateAvailable: false, latestVersion: null,
+      releaseUrl: UPDATE_RELEASES_URL, asset: null };
+  }
+  return best;
+}
+
 // Installed vs portable. Installed = the NSIS marker sits beside the
 // exe (covers a custom install folder) OR the exe lives under
 // %LOCALAPPDATA%\Programs\Glide (covers installs from before the
@@ -206,9 +278,10 @@ function detectInstallKind(opts) {
 }
 
 module.exports = {
-  UPDATE_REPO, UPDATE_API_URL, UPDATE_RELEASES_URL, INSTALL_MARKER,
+  UPDATE_REPO, UPDATE_API_URL, UPDATE_LIST_API_URL, UPDATE_RELEASES_URL, INSTALL_MARKER,
   MAX_INSTALLER_BYTES, ASSET_REDIRECT_HOSTS,
   updateError, parseVersion, compareVersions, isUpdateAvailable,
   isValidReleaseAssetUrl, isValidReleasePageUrl, isValidAssetRedirectUrl,
   pickInstallerAsset, parseRelease, detectInstallKind,
+  isValidLinuxAssetUrl, parseLinuxReleases,
 };

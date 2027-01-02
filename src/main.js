@@ -301,12 +301,12 @@ function setUpdateState(patch) {
   }
   return view;
 }
-async function fetchLatestRelease() {
+async function fetchGithubJson(url) {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 20000);
   let res;
   try {
-    res = await net.fetch(updateCore.UPDATE_API_URL, {
+    res = await net.fetch(url, {
       headers: {
         Accept: 'application/vnd.github+json',
         'User-Agent': `Glide/${app.getVersion()}`,
@@ -337,29 +337,42 @@ async function fetchLatestRelease() {
   let payload;
   try { payload = JSON.parse(text); }
   catch (_) { throw updateCore.updateError('check', "GitHub's update response was not valid JSON."); }
-  return updateCore.parseRelease(payload, app.getVersion());
+  return payload;
+}
+async function fetchLatestRelease() {
+  return updateCore.parseRelease(
+    await fetchGithubJson(updateCore.UPDATE_API_URL), app.getVersion());
+}
+// Linux beta: check-only. Lists releases (pre-releases included),
+// finds the newest AppImage, and only ever links to the release
+// page — nothing is downloaded or installed by Glide itself.
+async function fetchLatestLinuxRelease() {
+  return updateCore.parseLinuxReleases(
+    await fetchGithubJson(updateCore.UPDATE_LIST_API_URL), app.getVersion());
 }
 // manual=false is the launch check: failures stay silent (no banner, no
 // dialog) but the exact stage + message land in Settings via state.
 function checkForUpdates(manual) {
-  if (caps.autoUpdate !== 'installer') {
-    // Linux spike: releases ship a Windows installer asset only, so an
-    // update check would point Linux users at a .exe. Say so plainly.
+  if (caps.autoUpdate === 'manual') {
     return Promise.resolve(setUpdateState({ status: 'error', stage: 'check',
       error: platformCore.UPDATE_MANUAL_MESSAGE, progress: null,
       currentVersion: app.getVersion(), installKind: detectInstallKind(),
       checkedAt: Date.now() }));
   }
+  const linuxCheckOnly = caps.autoUpdate === 'check-only';
   if (updateInstallPromise) return Promise.resolve(publicUpdateState());
   if (updateCheckPromise) return updateCheckPromise;
   updateCheckPromise = (async () => {
     setUpdateState({ status: 'checking', stage: 'check', error: null, progress: null,
-      currentVersion: app.getVersion(), installKind: detectInstallKind() });
+      currentVersion: app.getVersion(),
+      installKind: linuxCheckOnly ? 'linux' : detectInstallKind() });
     try {
-      const release = await fetchLatestRelease();
+      const release = linuxCheckOnly
+        ? await fetchLatestLinuxRelease()
+        : await fetchLatestRelease();
       updateRelease = release;
       if (release.updateAvailable) {
-        const missingAsset = !release.asset && detectInstallKind() === 'installed';
+        const missingAsset = !linuxCheckOnly && !release.asset && detectInstallKind() === 'installed';
         setUpdateState({ status: 'available', latestVersion: release.latestVersion,
           releaseUrl: release.releaseUrl,
           assetName: release.asset ? release.asset.name : null,
@@ -464,7 +477,7 @@ function installUpdate() {
         }
         setUpdateState({ status: 'available', stage: 'install', error: null, progress: null });
         await shell.openExternal(release.releaseUrl);
-        return { ok: true, openedReleasePage: true, portable: true,
+        return { ok: true, openedReleasePage: true, portable: caps.autoUpdate !== 'check-only',
           latestVersion: release.latestVersion, state: publicUpdateState() };
       }
       setUpdateState({ status: 'downloading', stage: 'download', progress: 0, error: null });
@@ -1166,7 +1179,7 @@ app.whenReady().then(() => {
     platform: caps.platform, session: caps.session, recording: caps.recording,
     cursorTracking: caps.cursorTracking, clickDetection: caps.clickDetection,
     overlay: caps.overlay, systemAudio: caps.systemAudio,
-    voiceCleanup: caps.voiceCleanup,
+    voiceCleanup: caps.voiceCleanup, autoUpdate: caps.autoUpdate, beta: !!caps.beta,
   }));
   handleMain('glide:track-stop', () => stopTracking());
   handleMain('glide:minimize', () => { if (win) win.minimize(); return true; });
@@ -1791,7 +1804,7 @@ app.whenReady().then(() => {
   // exact stage is recorded in Settings). Screenshot/export-test runs
   // are packaged too — never phone home from those.
   if (app.isPackaged &&
-      !process.argv.some((a) => a.startsWith('--screenshot=') || a.startsWith('--export-test='))) {
+      !process.argv.some((a) => a.startsWith('--screenshot=') || a.startsWith('--export-test=') || a.startsWith('--record-smoke='))) {
     setTimeout(() => { checkForUpdates(false).catch(() => {}); }, UPDATE_LAUNCH_DELAY_MS);
   }
   app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });

@@ -1,11 +1,12 @@
-name: Linux spike (AppImage)
-# Steps 1-2 spike only: build + smoke-test the Linux AppImage,
-# including an X11/Xvfb capture -> editor -> export record smoke.
-# No release is created; the AppImage is a workflow artifact.
+name: Linux AppImage (beta)
+# Build + smoke-test the Linux beta AppImage, including an
+# X11/Xvfb capture -> editor -> export record smoke.
+# No release is created here; the AppImage is a workflow artifact
+# (beta pre-releases are published manually from a verified build).
 # Xvfb proves the X11 path only — never Wayland/portal behaviour.
 on:
   push:
-    branches: [linux-spike]
+    branches: [linux-spike, main]
   workflow_dispatch:
 permissions:
   contents: read
@@ -48,7 +49,7 @@ jobs:
       - name: Upload AppImage + smoke screenshots
         uses: actions/upload-artifact@v4
         with:
-          name: glide-linux-spike
+          name: glide-linux-appimage
           path: |
             release/Glide-*-linux-x64.AppImage
             linux-smoke.png

@@ -41,7 +41,8 @@ test('linux wayland: portal recording, tracking honestly unavailable', () => {
   assert.equal(c.overlay, 'hidden');
   assert.equal(c.systemAudio, 'monitor-device');
   assert.equal(c.voiceCleanup, true);
-  assert.equal(c.autoUpdate, 'manual');
+  assert.equal(c.autoUpdate, 'check-only');
+  assert.equal(c.beta, true);
   assert.match(platform.WAYLAND_RECORD_MESSAGE, /system shows the screen\/window picker/);
   assert.match(platform.WAYLAND_RECORD_MESSAGE, /no second cursor/);
 });
@@ -130,4 +131,28 @@ test('linux packaging excludes internal test folders and Windows binaries', () =
   }
   assert.ok(pkg.build.linux, 'build.linux config exists');
   assert.equal(pkg.scripts['package:linux'], 'bash installer/package-linux.sh');
+});
+
+test('linux beta copy pass + check-only update wiring', () => {
+  const app = fs.readFileSync(path.join(__dirname, '..', 'src', 'app.js'), 'utf8');
+  assert.match(app, /applyPlatformCopy/);
+  assert.match(app, /Linux beta/);
+  assert.match(app, /linuxManual/);
+  // SmartScreen wording must be unreachable on the Linux update path:
+  // the linuxManual note branch comes before the portable/installer one.
+  assert.ok(app.indexOf('available for Linux') < app.indexOf('UPDATE_SMARTSCREEN_NOTE}`)'));
+  const main = fs.readFileSync(path.join(__dirname, '..', 'src', 'main.js'), 'utf8');
+  assert.match(main, /check-only/);
+  assert.match(main, /fetchLatestLinuxRelease/);
+  assert.match(main, /--record-smoke=/);
+  const html = fs.readFileSync(path.join(__dirname, '..', 'src', 'index.html'), 'utf8');
+  for (const id of ['helpSub', 'helpStopRow', 'cursorStyleNote', 'reportOsLabel']) {
+    assert.ok(html.includes(`id="${id}"`), id);
+  }
+  const report = fs.readFileSync(path.join(__dirname, '..', 'src', 'report.js'), 'utf8');
+  assert.match(report, /windowsVersion: 'OS version'/);
+  const tpl = fs.readFileSync(
+    path.join(__dirname, '..', '.github', 'ISSUE_TEMPLATE', 'linux_beta.md'), 'utf8');
+  assert.match(tpl, /Session type \(Wayland \/ X11\)/);
+  assert.equal((tpl.match(/- \[ \]/g) || []).length, 9);
 });

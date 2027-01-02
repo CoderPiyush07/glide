@@ -171,3 +171,55 @@ test('wiring: main IPC, launch check, preload, banner/settings, NSIS marker', ()
   assert.match(nsi, /"\/UPDATE"/);
   assert.match(nsi, /InstallDir "\$LOCALAPPDATA\\Programs\\Glide"/);
 });
+
+test('parseLinuxReleases: newest AppImage wins, drafts/foreign assets ignored', () => {
+  const linuxAsset = (ver, extra) => Object.assign({
+    name: `Glide-${ver}-linux-x64.AppImage`, size: 126_000_000, state: 'uploaded',
+    browser_download_url:
+      `https://github.com/CoderPiyush07/glide/releases/download/v${ver}/Glide-${ver}-linux-x64.AppImage`,
+  }, extra || {});
+  const list = [
+    { tag_name: 'v0.21.1', draft: false, prerelease: false,
+      html_url: 'https://github.com/CoderPiyush07/glide/releases/tag/v0.21.1',
+      assets: [asset('Glide-Setup-0.21.1.exe')] },
+    { tag_name: 'v0.22.0-beta.1', draft: false, prerelease: true,
+      html_url: 'https://github.com/CoderPiyush07/glide/releases/tag/v0.22.0-beta.1',
+      assets: [linuxAsset('0.22.0-beta.1')] },
+    { tag_name: 'v0.23.0-beta.1', draft: true, prerelease: true,
+      assets: [linuxAsset('0.23.0-beta.1')] },
+    { tag_name: 'v0.24.0', draft: false, prerelease: false,
+      assets: [linuxAsset('0.24.0', {
+        browser_download_url: 'https://evil.example/Glide-0.24.0-linux-x64.AppImage' })] },
+  ];
+  const r = U.parseLinuxReleases(list, '0.22.0-beta.1');
+  assert.equal(r.latestVersion, '0.22.0-beta.1');
+  assert.equal(r.updateAvailable, false); // beta user on current beta: no nag
+  assert.equal(r.prerelease, true);
+  assert.equal(r.asset.name, 'Glide-0.22.0-beta.1-linux-x64.AppImage');
+  assert.equal(U.parseLinuxReleases(list, '0.21.1').updateAvailable, true);
+  // No Linux asset anywhere -> not eligible, never points at an .exe.
+  const none = U.parseLinuxReleases([list[0]], '0.21.1');
+  assert.equal(none.eligible, false);
+  assert.equal(none.asset, null);
+  assert.throws(() => U.parseLinuxReleases({ nope: true }, '0.21.1'),
+    (e) => e.stage === 'check');
+});
+
+test('windows updater can never be offered the linux beta pre-release', () => {
+  // /releases/latest excludes pre-releases; parseRelease also rejects
+  // a prerelease payload outright, and only Glide-Setup-*.exe assets
+  // are ever picked as installers.
+  assert.match(U.UPDATE_API_URL, /\/releases\/latest$/);
+  const beta = release({ tag_name: 'v0.22.0-beta.1', prerelease: true, assets: [{
+    name: 'Glide-0.22.0-beta.1-linux-x64.AppImage', size: 126_000_000, state: 'uploaded',
+    browser_download_url: 'https://github.com/CoderPiyush07/glide/releases/download/' +
+      'v0.22.0-beta.1/Glide-0.22.0-beta.1-linux-x64.AppImage',
+  }] });
+  const r = U.parseRelease(beta, '0.21.1');
+  assert.equal(r.eligible, false);
+  assert.equal(r.updateAvailable, false);
+  assert.equal(U.pickInstallerAsset(beta, '0.22.0-beta.1'), null);
+  // Version ordering around the beta: stable 0.22.0 supersedes it.
+  assert.equal(U.compareVersions('0.22.0', '0.22.0-beta.1'), 1);
+  assert.equal(U.compareVersions('0.21.1', '0.22.0-beta.1'), -1);
+});

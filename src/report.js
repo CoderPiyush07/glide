@@ -200,7 +200,7 @@
     if (report.contact) lines.push('', 'Contact: ' + report.contact);
     var sys = report.system || {};
     var labels = {
-      appVersion: 'Glide version', windowsVersion: 'Windows version',
+      appVersion: 'Glide version', windowsVersion: 'OS version',
       gpu: 'GPU', ram: 'RAM',
     };
     var sysLines = SYSTEM_FIELDS.filter(function (f) { return sys[f]; })

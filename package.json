@@ -1,7 +1,7 @@
 {
   "name": "glide",
-  "version": "0.21.1",
-  "description": "Glide — Screen Studio-style screen recorder for Windows",
+  "version": "0.22.0-beta.1",
+  "description": "Glide — Screen Studio-style screen recorder for Windows and Linux (beta)",
   "main": "src/main.js",
   "scripts": {
     "start": "electron .",
@@ -88,7 +88,7 @@
       "category": "AudioVideo",
       "icon": "logo/glide-icon-512.png",
       "synopsis": "Polished screen recordings with auto-zoom and a smoothed cursor",
-      "description": "Glide is a free, open-source Screen Studio-style recorder/editor. Linux spike build: editor, import, captions and export work; screen recording arrives with the PipeWire portal step.",
+      "description": "Glide is a free, open-source Screen Studio-style recorder/editor. Linux beta: recording via the system portal picker on Wayland or the source grid on X11, single real cursor, manual updates.",
       "artifactName": "Glide-${version}-linux-x64.AppImage",
       "syncDesktopName": true
     }
